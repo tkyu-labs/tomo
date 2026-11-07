@@ -52,6 +52,9 @@ npm run dev                    # 启动应用
 npm test && npm run typecheck && npm run lint
 ```
 
+Windows（cmd）：先运行 `scripts\dev-hermes.cmd`，再执行 `npm ci`、`node node_modules\electron\install.js` 和 `scripts\dev.cmd`（详见
+`BUILDING.md`）。
+
 开发用到的所有东西（Hermes 源码、Python 环境、数据、缓存）都在 `.dev/` 里，不会提交。构建与发布见 `BUILDING.md`，贡献指南（给人和编程智能体）见
 `AGENTS.md`。
 

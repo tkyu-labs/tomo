@@ -8,8 +8,8 @@ the pin changes. Installers are therefore small and the same for every Hermes-un
 
 ## Common steps
 
-Requirements: Node.js 22+, [uv](https://docs.astral.sh/uv/), Git (on Windows: Git for Windows, whose Git Bash runs
-the shell scripts).
+Requirements: Node.js 22+, [uv](https://docs.astral.sh/uv/), Git (on Windows: Git for Windows; the shell scripts run
+in Git Bash, or use the `.cmd` twins below in cmd).
 
 ```sh
 scripts/dev-hermes.sh             # pinned Hermes + Python in .dev/
@@ -20,6 +20,18 @@ npm test && npm run typecheck && npm run lint
 
 npm 12 and later skip dependency install scripts by default, so Electron's binary is not downloaded. Run
 `node node_modules/electron/install.js` once after `npm install` (or `npm ci`).
+
+Windows without Git Bash (cmd): the same steps with the `.cmd` scripts.
+
+```bat
+scripts\dev-hermes.cmd          &rem pinned Hermes + Python in .dev\ (once, and after a pin change)
+npm ci
+node node_modules\electron\install.js
+scripts\dev.cmd                 &rem the .dev\ environment, then npm run dev
+```
+
+`call scripts\dev-env.cmd` sets the environment in the current cmd window (like `source scripts/dev-env.sh`).
+`dev-hermes` also installs the browser tool (agent-browser) once.
 
 Downloads go to Tomo's mirror first (`https://tomo.gakuen.ac/downloads`: app updates, the Hermes archive, tomo-packs
 `main`; the same files as on GitHub) and to GitHub when the mirror is unreachable or lacks a file

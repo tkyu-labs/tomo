@@ -52,6 +52,9 @@ npm run dev                    # アプリを起動
 npm test && npm run typecheck && npm run lint
 ```
 
+Windows（cmd）：`scripts\dev-hermes.cmd` を実行し、`npm ci`、`node node_modules\electron\install.js`、`scripts\dev.cmd`
+の順に進めます（詳しくは `BUILDING.md`）。
+
 開発に使うもの（Hermes のソース、Python 環境、データ、キャッシュ）はすべて `.dev/` にあり、コミットしません。ビルドとリリースは `BUILDING.md`、貢献の手引き（人とコーディングエージェント向け）は
 `AGENTS.md` を参照してください。
 

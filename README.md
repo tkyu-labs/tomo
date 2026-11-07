@@ -56,6 +56,9 @@ npm run dev                    # start the app
 npm test && npm run typecheck && npm run lint
 ```
 
+Windows (cmd): `scripts\dev-hermes.cmd`, then `npm ci`, `node node_modules\electron\install.js` and `scripts\dev.cmd`
+(details in `BUILDING.md`).
+
 Everything for development (Hermes checkout, Python environment, data, caches) lives in `.dev/`, which is not
 committed. Builds and releases: `BUILDING.md`. Contributing (people and coding agents): `AGENTS.md`.
 

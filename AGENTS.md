@@ -68,7 +68,7 @@ renderer (React)  ⇄  preload (window.tomo, typed IPC)  ⇄  main (Node)  ⇄  
 
 ```sh
 scripts/dev-hermes.sh            # pinned Hermes + Python in .dev/ (once, and after a pin change)
-source scripts/dev-env.sh        # project-local caches and HERMES_HOME
+source scripts/dev-env.sh        # project-local caches and HERMES_HOME (Windows cmd: scripts\dev-hermes.cmd, scripts\dev.cmd)
 npm install                      # npm 12+: then run `node node_modules/electron/install.js`
 npm run dev
 npm run typecheck && npm run lint && npm test && npm run test:py

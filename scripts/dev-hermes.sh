@@ -39,6 +39,10 @@ fi
 ( cd "$HERMES_SRC" && uv sync --frozen --python "$HERMES_PYTHON" --no-dev --extra ddgs -q ) # extras: src/main/engine/installer.ts ENGINE_EXTRAS
 py="$HERMES_VENV/bin/python"; [ -x "$py" ] || py="$HERMES_VENV/Scripts/python.exe" # macOS / Windows
 ( cd "$HERMES_SRC" && "$py" -c "import tui_gateway.entry" )
+# The browser tool Tomo uses (agent-browser), in the development tools folder; once.
+if ! ls "$HERMES_RUNTIME_DIR" 2>/dev/null | grep -q '^agent-browser'; then
+  ( cd "$HERMES_SRC" && "$py" -m hermes_cli.main pm install agent-browser ) || echo "agent-browser could not be installed; browser features stay off" >&2
+fi
 # Separate small environment for the Tomo plugin unit tests (pytest), same Python.
 if [ ! -x "$TOMO_DEV_DIR/test-venv/bin/python" ] && [ ! -x "$TOMO_DEV_DIR/test-venv/Scripts/python.exe" ]; then
   uv venv -q "$TOMO_DEV_DIR/test-venv" --python "$HERMES_PYTHON"

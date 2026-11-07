@@ -8,7 +8,8 @@ loads so no child process can inherit it.
 Filling a value into a page (e.g. the student number into a form) works by placeholder: the model calls
 `browser_type(ref, "{{STUDENT_NUMBER}}")`; the `tool_execution` middleware checks the tool and the page's origin
 against the allow-list (the school's own pages; trusted, so no question), and only then substitutes the real value;
-the result is masked again. Passwords are never handled.
+the result is masked again. Passwords are never typed or read: when the browser itself filled in a remembered login,
+the agent may press the sign-in button, and while a password field holds a value no tool may read the page.
 
 Personal data (grades, GPA, self-check, timetable) lives on the pack's `personal_origins` (e.g. the CampusSquare
 portal). Reading it is gated here too, so it never depends on the model asking first:
@@ -52,6 +53,12 @@ OPAQUE_TOOLS = {"browser_vision", "browser_cdp"}
 _CONTROL_ROLES = ("heading", "columnheader", "rowheader", "button", "link", "textbox", "searchbox", "combobox",
                   "listbox", "option", "checkbox", "radio", "tab", "menuitem", "spinbutton", "switch", "form",
                   "navigation")
+# A login the browser filled in (Chrome / Edge remembered it): the agent may press the sign-in button, but nothing may
+# read the page while a password field holds a value (browser_console could read it once a click made it readable).
+PASSWORD_CHECK = "[...document.querySelectorAll('input[type=password]')].some((e) => e.value.length > 0) ? '1' : '0'"
+PASSWORD_NOTE = (f"{MARK} This page has a filled-in password field, so reading the page with browser_console is not "
+                 "available here. If the browser filled in the sign-in form, press its sign-in button (browser_click); "
+                 "never type or read a password.")
 # Marks a tool result that carries personal data (Tomo shows "used your data from <site>" under the answer).
 PERSONAL_MARK = f"{MARK} personal data read on "
 
@@ -106,6 +113,21 @@ def _current_url(ctx: Any, task_id: str | None) -> str | None:
     except Exception:  # pragma: no cover - depends on a live browser
         logger.debug("tomo-privacy: could not read the current page URL", exc_info=True)
         return None
+
+
+def _password_filled(ctx: Any, task_id: str | None) -> bool:
+    """The page has a password field with a value (the browser filled a remembered login, or the student typed one).
+    Only the length is read, never the value."""
+    try:
+        raw = ctx.dispatch_tool("browser_console", {"expression": PASSWORD_CHECK}, task_id=task_id)
+        data = json.loads(raw) if isinstance(raw, str) else raw
+        value = data.get("result") if isinstance(data, dict) else None
+        if isinstance(value, dict):
+            value = value.get("value")
+        return str(value).strip('"') == "1"
+    except Exception:  # pragma: no cover - depends on a live browser
+        logger.debug("tomo-privacy: could not check for a filled password field", exc_info=True)
+        return False
 
 
 def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
@@ -190,6 +212,8 @@ def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
         # the effective args — so the decision and the substitution both happen here (model_tools.py:839-844).
         if tool_name in BLOCKED_TOOLS or tool_name.startswith(BLOCKED_PREFIXES):
             return json.dumps({"error": f"{MARK} {tool_name} is not available in Tomo. Ask the student to do this step themselves."})
+        if tool_name in READ_TOOLS and ctx is not None and _password_filled(ctx, task_id):
+            return json.dumps({"error": PASSWORD_NOTE})
         if policy.personal_origins:
             if tool_name in OPAQUE_TOOLS and policy.personal(page_url(task_id)):
                 return json.dumps({"error": f"{MARK} {tool_name} is not available on this site (the student's personal "

@@ -39,7 +39,8 @@ The first start walks through privacy, the AI service, the school pack and a few
   questions or the first time it is needed) and changeable in Settings; each answer that used it says so.
 - Everything Tomo remembers is visible, editable and deletable.
 - API keys are kept in the operating system's encrypted storage and never written to the engine's files.
-- Tomo never stores or types portal passwords; the student signs in in Tomo's own browser window.
+- Tomo never stores, types or reads portal passwords. The student signs in in Tomo's own browser window once; when
+  the browser remembers the login, Tomo only presses its sign-in button.
 
 <p align="center"><img src="docs/screenshots/memory.en.webp" alt="What Tomo remembers about the student, editable and deletable" width="680"></p>
 

@@ -38,22 +38,26 @@ def payload(consent="granted"):
 
 
 class Ctx:
-    def __init__(self, url):
+    def __init__(self, url, password=False):
         self.url = url
+        self.password = password
 
     def dispatch_tool(self, name, args, **_):
-        assert name == "browser_console" and args == {"expression": "location.href"}
+        assert name == "browser_console"
+        if args == {"expression": tp.PASSWORD_CHECK}:
+            return json.dumps({"success": True, "result": "1" if self.password else "0"})
+        assert args == {"expression": "location.href"}
         return json.dumps({"success": True, "result": self.url})
 
 
-def gate(url=PORTAL, consent="granted", approve=True):
+def gate(url=PORTAL, consent="granted", approve=True, password=False):
     asked = []
 
     def approve_fn(tool, message):
         asked.append(message)
         return approve, ""
 
-    cb = tp.build(tp.Policy(payload(consent)), Ctx(url), approve_fn)
+    cb = tp.build(tp.Policy(payload(consent)), Ctx(url, password), approve_fn)
     return cb["tool_execution"], asked
 
 
@@ -139,3 +143,13 @@ def test_structure_only_keeps_refs_and_headings():
     assert tp.structure_only(SNAPSHOT).splitlines() == [
         '- heading "単位修得状況照会" [level=2]', '    - columnheader "評価" [ref=e11]', '- button "画面に表示する" [ref=e7]',
         '- link "ログアウト" [ref=e2]']
+
+
+def test_a_filled_password_field_blocks_page_reads_but_not_the_sign_in_click():
+    # the browser filled in a remembered login: the agent may press the button, but nothing reads the page
+    run, asked = gate(url=OTHER, password=True)
+    ran = []
+    out = run("browser_console", {"expression": "document.querySelector('input[type=password]').value"}, lambda a: ran.append(1) or "secret")
+    assert ran == [] and "password" in out and "browser_click" in out and asked == []
+    clicked = run("browser_click", {"ref": "@e3"}, lambda a: json.dumps({"success": True}))
+    assert json.loads(clicked)["success"] is True

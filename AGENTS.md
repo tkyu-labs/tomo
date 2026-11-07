@@ -49,7 +49,9 @@ renderer (React)  ⇄  preload (window.tomo, typed IPC)  ⇄  main (Node)  ⇄  
   item.
 - **Keys** live in the OS-encrypted store (`src/main/secrets/store.ts`, Keychain / DPAPI) and reach Hermes as
   process environment variables only. Never write a key to `HERMES_HOME/.env` or any file; never log one.
-- **No portal passwords**, ever: the student signs in in Tomo's visible browser window.
+- **No portal passwords**, ever: Tomo never stores, types or reads one. The student signs in in Tomo's visible browser
+  window; when the browser filled in a remembered login, the agent presses the sign-in button (always when the student
+  asks). While a password field holds a value, `tomo-privacy` refuses page reads (`browser_console`).
 - Tests, fixtures and docs use fictional data only (student "Lin Mei", `23B0001`). Never commit real student data,
   screenshots of real portals, or anything copied from a real account.
 

@@ -8,6 +8,8 @@ export interface IdentifierEntry {
   values: string[]
   kind?: 'id' | 'name'
   label?: string
+  /** names: each spelling by its field (name / furigana), so an empty field never shifts the others */
+  parts?: Record<string, string>
 }
 
 export const PLACEHOLDER_RE = /\{\{([A-Z][A-Z0-9_]*)\}\}/g

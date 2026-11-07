@@ -38,8 +38,10 @@ describe('Hatch', () => {
 
   it('collects identifiers with aliases for the privacy layer', () => {
     expect(identifiersFrom(hatch, answers)).toEqual([
-      { name: 'FULL_NAME', values: ['Lin Mei', 'リン メイ'], kind: 'name', label: 'name' },
+      { name: 'FULL_NAME', values: ['Lin Mei', 'リン メイ'], kind: 'name', label: 'name', parts: { name: 'Lin Mei', furigana: 'リン メイ' } },
       { name: 'STUDENT_NUMBER', values: ['23B0001'], kind: 'id', label: 'student number' },
     ])
+    // furigana only (no name): it keeps its place, nothing shifts
+    expect(identifiersFrom(hatch, { full_name: { name: '', furigana: 'リン メイ' } })[0]).toMatchObject({ values: ['リン メイ'], parts: { furigana: 'リン メイ' } })
   })
 })

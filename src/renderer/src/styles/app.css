@@ -100,3 +100,11 @@ html[data-platform="darwin"] .hatch-brand > * { -webkit-app-region: no-drag; }
 
 /* section header with a button (Connections): keep the button off the card edge */
 .section-head > .secondary { margin: 8px 0 4px; }
+
+/* Memory: name and student number (edited only here) and the token note in the entry editor */
+.identity-note { margin: 0; padding: 0 14px 6px; color: var(--text-muted); font-size: 12px; }
+.identity-row > div:first-child { flex: 0 0 180px; }
+.identity-inputs { flex: 1; display: flex; gap: 8px; }
+.identity-inputs input { flex: 1; min-width: 0; height: 28px; }
+.identity-actions { justify-content: flex-end; min-height: 0; }
+.memory-edit-box { flex: 1; display: grid; gap: 6px; }

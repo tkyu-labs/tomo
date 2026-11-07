@@ -113,8 +113,12 @@ export function identifiersFrom(hatch: Hatch, answers: Answers): IdentifierEntry
     let kind: 'id' | 'name' = 'id'
     if (typeof a === 'string') values = [a.trim()]
     else if (typeof a === 'object' && a && !('values' in a)) {
-      values = (q.aliases ?? Object.keys(a)).map((k) => (a as Record<string, string>)[k]?.trim() ?? '').filter(Boolean)
+      const keys = q.aliases ?? Object.keys(a)
+      const parts = Object.fromEntries(keys.map((k) => [k, (a as Record<string, string>)[k]?.trim() ?? '']).filter(([, v]) => v))
+      values = Object.values(parts)
       kind = 'name'
+      if (values.length) out.push({ name: q.variable, values, kind, label: q.label.en.toLowerCase(), parts })
+      continue
     } else continue
     if (values.length) out.push({ name: q.variable, values, kind, label: q.label.en.toLowerCase() })
   }

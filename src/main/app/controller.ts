@@ -2,14 +2,14 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type {
-  AppState, AnswerMode, ChatEvent, Connection, EngineProgress, EngineRequest, FallbackChoice, FinishTask, HistoryMessage, MemoryTarget, PackList, Prefs,
+  AppState, AnswerMode, ChatEvent, Connection, EngineProgress, EngineRequest, FallbackChoice, FinishTask, HistoryMessage, IdentityField, MemoryTarget, PackList, Prefs,
   MigrationState, MigrationTask, PackUpdateMode, PackUpdateState, ProviderChoice, ProviderId,
   Reasoning, SessionRow, TaskUpdate,
 } from '@shared/ipc'
 import { USER_MD_SEPARATOR, identifiersFrom, renderUserMd } from '@shared/pack/hatch'
 import { activeHatch } from '@shared/pack/core-hatch'
 import type { Answers, Lang } from '@shared/pack/types'
-import { Masker } from '@shared/privacy/masker'
+import { Masker, type IdentifierEntry } from '@shared/privacy/masker'
 import { HermesClient, toTurnEvent } from '../hermes/client'
 import { buildHermesEnv } from '../hermes/env'
 import { HermesProcess, type HermesRuntime } from '../hermes/process'
@@ -78,6 +78,12 @@ type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; cons
  * Everything the window needs, independent of Electron (so it is testable): settings, secrets, the pack, the
  * Hermes process and the privacy border. `src/main/index.ts` wires it to IPC.
  */
+/** A name identifier's spellings by field (older entries had no `parts`: their values follow the aliases' order). */
+function namePartsOf(e: IdentifierEntry | undefined, aliases: string[] = ['name', 'furigana']): Record<string, string> {
+  if (e?.parts) return Object.fromEntries(aliases.map((a) => [a, e.parts![a] ?? '']))
+  return Object.fromEntries(aliases.map((a, i) => [a, e?.values[i] ?? '']))
+}
+
 export class AppController {
   readonly settings: SettingsFile
   readonly secrets: SecretStore
@@ -464,7 +470,7 @@ export class AppController {
     if (!answers) {
       for (const q of activeHatch(pack?.hatch).questions.filter((x) => x.type === 'identifier')) {
         const entry = this.secrets.read().identifiers.find((i) => i.name === q.variable)
-        if (entry) full[q.id] = entry.kind === 'name' ? { name: entry.values[0] ?? '', furigana: entry.values[1] ?? '' } : entry.values[0]
+        if (entry) full[q.id] = entry.kind === 'name' ? namePartsOf(entry, q.aliases) : entry.values[0]
       }
     }
     const res = writeProfile({ hermesHome: this.opts.paths.hermesHome, pluginsSourceDir: this.opts.pluginsDir, pack, provider: s.provider!, fallback: fallbackSelection(s), answers: full, answerMode: s.answerMode, locale: s.prefs.locale })
@@ -653,7 +659,45 @@ export class AppController {
 
   // ------------------------------------------------------------------ chat
   displayValues(): Record<string, string> {
-    return Object.fromEntries(this.secrets.read().identifiers.map((i) => [i.name, i.values[0] ?? '']))
+    return Object.fromEntries(this.secrets.read().identifiers.map((i) => [i.name, i.parts?.name || i.values[0] || '']))
+  }
+
+  /** The identifiers the active Hatch asks for, with what the student gave (real values: shown on this screen only). */
+  identities(): IdentityField[] {
+    const ids = this.secrets.read().identifiers
+    return activeHatch(this.installedPack()?.hatch).questions.filter((q) => q.type === 'identifier' && q.variable).map((q) => {
+      const e = ids.find((i) => i.name === q.variable)
+      return { id: q.id, variable: q.variable!, label: q.label, why: q.why, aliases: q.aliases, value: q.aliases ? namePartsOf(e, q.aliases) : (e?.values[0] ?? '') }
+    })
+  }
+
+  /**
+   * The student changed their name, student number, …: stored encrypted, masked from the next event on. Memory keeps
+   * the placeholder (the fact "name is {{FULL_NAME}}" is added when the value is new, removed when it is cleared), and
+   * the engine reloads between questions so the privacy plugin knows the new value.
+   */
+  async setIdentity(id: string, value: string | Record<string, string>): Promise<void> {
+    const hatch = activeHatch(this.installedPack()?.hatch)
+    const q = hatch.questions.find((x) => x.id === id && x.type === 'identifier' && x.variable)
+    if (!q) throw new Error(`unknown identifier ${id}`)
+    const entry = identifiersFrom({ ...hatch, questions: [q] }, { [id]: value })[0]
+    this.secrets.update((d) => {
+      d.identifiers = d.identifiers.filter((i) => i.name !== q.variable)
+      if (entry) d.identifiers.push(entry)
+    })
+    this.masker = new Masker(this.secrets.read().identifiers)
+    const placeholder = `{{${q.variable}}}`
+    const user = this.userMemory('user')
+    const has = user.some((e) => e.includes(placeholder))
+    if (entry && !has && q.remember) this.writeMemory('user', [...user, q.remember.replace('{answer}', placeholder)])
+    if (!entry && has) this.writeMemory('user', user.filter((e) => !e.includes(placeholder)))
+    await this.reloadEngineWhenIdle()
+  }
+
+  private writeMemory(target: MemoryTarget, entries: string[]): void {
+    const file = this.memoryFile(target)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, entries.length ? renderUserMd(entries) : '')
   }
 
   private get rpcClient(): HermesClient {
@@ -746,9 +790,7 @@ export class AppController {
    */
   saveMemory(target: MemoryTarget, entries: string[]): string[] {
     const masked = entries.map((e) => this.masker.mask(e).trim()).filter(Boolean)
-    const file = this.memoryFile(target)
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, masked.length ? renderUserMd(masked) : '')
+    this.writeMemory(target, masked)
     return masked
   }
 

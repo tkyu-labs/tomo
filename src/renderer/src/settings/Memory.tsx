@@ -1,15 +1,30 @@
 import { useEffect, useState } from 'react'
-import type { MemoryTarget } from '@shared/ipc'
+import type { IdentityField, MemoryTarget } from '@shared/ipc'
 import { unmask } from '@shared/privacy/masker'
-import { useCopy } from '../i18n'
+import { useCopy, useLocale } from '../i18n'
 import { Icon } from '../ui/Icon'
+
+/** How a placeholder shows in the memory editor: a fixed token, so a name is never changed (and unmasked) there. */
+function useTokens() {
+  const c = useCopy()
+  const names: Record<string, string> = {
+    FULL_NAME: c('your name', '你的姓名', '氏名'), STUDENT_NUMBER: c('student number', '学号', '学籍番号'),
+    PREFERRED_NAME: c('what to call you', '称呼', '呼び名'),
+  }
+  const token = (v: string) => `〔${names[v] ?? v.toLowerCase().replace(/_/g, ' ')}〕`
+  return {
+    toDraft: (e: string) => e.replace(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g, (_, v: string) => token(v)),
+    fromDraft: (d: string, vars: string[]) => vars.reduce((t, v) => t.split(token(v)).join(`{{${v}}}`), d),
+    lost: (e: string, d: string) => [...e.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map((m) => m[1]!).filter((v) => !d.includes(token(v))),
+  }
+}
 
 /**
  * What Tomo remembers (Hermes USER.md and MEMORY.md): visible, editable, deletable. Shown with real values on this
  * screen only; the main process turns them back into placeholders before writing. Hermes reads memory when a chat
  * starts, so a change applies from the next chat.
  */
-export function Memory({ values }: { values: Record<string, string> }) {
+export function Memory({ values, onIdentityChange }: { values: Record<string, string>; onIdentityChange: () => void }) {
   const c = useCopy()
   const [user, setUser] = useState<string[] | null>(null)
   const [notes, setNotes] = useState<string[] | null>(null)
@@ -19,6 +34,7 @@ export function Memory({ values }: { values: Record<string, string> }) {
     void window.tomo.userMemory('user').then(setUser)
     void window.tomo.userMemory('notes').then(setNotes)
   }, [])
+  const identityChanged = () => { onIdentityChange(); void window.tomo.userMemory('user').then(setUser); setSaved(true) }
 
   const save = async (target: MemoryTarget, entries: string[]) => {
     const stored = await window.tomo.saveMemory(target, entries.map((e) => unmask(e, values)))
@@ -38,6 +54,7 @@ export function Memory({ values }: { values: Record<string, string> }) {
       </header>
       <div className="page-body">
         {saved && <p className="hatch-note" data-testid="memory-saved"><Icon name="check" size={13} /> {c('Saved. It applies from your next chat.', '已保存，从下一个对话开始生效。', '保存しました。次のチャットから反映されます。')}</p>}
+        <IdentitySection onChange={identityChanged} />
         <MemorySection title={c('About you', '关于你', 'あなたについて')} target="user" entries={user} values={values} onSave={save} />
         <MemorySection title={c("Tomo's notes", 'Tomo 的笔记', 'Tomo のメモ')} target="notes" entries={notes} values={values} onSave={save} />
         <div className="memory-forget">
@@ -61,10 +78,57 @@ export function Memory({ values }: { values: Record<string, string> }) {
   )
 }
 
+/**
+ * Name, student number, … are edited only here (never inside a memory entry): stored encrypted, and from then on masked
+ * wherever they appear. Every field may stay empty.
+ */
+function IdentitySection({ onChange }: { onChange: () => void }) {
+  const c = useCopy()
+  const { locale } = useLocale()
+  const [fields, setFields] = useState<IdentityField[] | null>(null)
+  const [draft, setDraft] = useState<Record<string, string | Record<string, string>>>({})
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { void window.tomo.identities().then((f) => { setFields(f); setDraft(Object.fromEntries(f.map((x) => [x.id, x.value]))) }) }, [])
+  if (!fields?.length) return null
+  const alias: Record<string, string> = { name: c('Name (kanji or romaji)', '姓名（汉字或罗马字）', '氏名（漢字・ローマ字）'), furigana: c('Furigana', 'フリガナ', 'フリガナ') }
+  const changed = fields.filter((f) => JSON.stringify(draft[f.id]) !== JSON.stringify(f.value))
+  const save = async () => {
+    setBusy(true)
+    try {
+      for (const f of changed) await window.tomo.setIdentity(f.id, draft[f.id]!)
+      setFields(await window.tomo.identities())
+      onChange()
+    } finally { setBusy(false) }
+  }
+  return (
+    <section className="settings-section" data-testid="identity">
+      <h2>{c('Name and student number', '姓名与学号', '氏名と学籍番号')}</h2>
+      <p className="identity-note">{c('Kept encrypted on this computer and replaced before anything reaches the AI. Change them only here.', '加密保存在这台电脑上，交给 AI 之前一律替换掉。只能在这里修改。', 'このコンピューターに暗号化して保存し、AI に届く前に必ず置き換えます。変更はここでだけ行えます。')}</p>
+      {fields.map((f) => (
+        <div className="setting-row identity-row" key={f.id} data-testid={`identity-${f.id}`}>
+          <div><strong>{f.label[locale]}</strong></div>
+          <div className="identity-inputs">
+            {f.aliases ? f.aliases.map((a) => (
+              <input key={a} className="catalog-search-input" data-testid={`identity-${f.id}-${a}`} aria-label={alias[a]} placeholder={alias[a]} value={(draft[f.id] as Record<string, string>)?.[a] ?? ''}
+                onChange={(e) => setDraft((d) => ({ ...d, [f.id]: { ...(d[f.id] as Record<string, string>), [a]: e.target.value } }))} />
+            )) : (
+              <input className="catalog-search-input" data-testid={`identity-${f.id}`} aria-label={f.label[locale]} value={(draft[f.id] as string) ?? ''} onChange={(e) => setDraft((d) => ({ ...d, [f.id]: e.target.value }))} />
+            )}
+          </div>
+        </div>
+      ))}
+      <div className="setting-row identity-actions">
+        <button className="primary" data-testid="identity-save" disabled={!changed.length || busy} onClick={() => void save()}>{c('Save', '保存', '保存')}</button>
+      </div>
+    </section>
+  )
+}
+
 function MemorySection({ title, target, entries, values, onSave }: {
   title: string; target: MemoryTarget; entries: string[] | null; values: Record<string, string>; onSave: (t: MemoryTarget, e: string[]) => Promise<void>
 }) {
   const c = useCopy()
+  const tokens = useTokens()
   const [editing, setEditing] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
   const replace = (i: number, text: string | null) => {
@@ -83,10 +147,15 @@ function MemorySection({ title, target, entries, values, onSave }: {
         <div className="setting-row" key={`${i}-${e}`} data-testid="memory-entry">
           {editing === i ? (
             <>
-              <textarea className="catalog-search-input memory-edit" data-testid="memory-edit" value={draft} autoFocus onChange={(ev) => setDraft(ev.target.value)} />
+              <div className="memory-edit-box">
+                <textarea className="catalog-search-input memory-edit" data-testid="memory-edit" value={draft} autoFocus onChange={(ev) => setDraft(ev.target.value)} />
+                {tokens.lost(e, draft).length > 0 && (
+                  <p className="hatch-note" data-testid="memory-token-lost">{c('To change your name or student number, use "Name and student number" above, so Tomo keeps hiding it.', '要修改姓名或学号，请在上方的"姓名与学号"里修改，这样 Tomo 才能继续替你遮盖。', '氏名や学籍番号を変えるときは、上の「氏名と学籍番号」で変更してください。Tomo が引き続き隠せるようにするためです。')}</p>
+                )}
+              </div>
               <div className="row-actions">
                 <button className="secondary" onClick={() => setEditing(null)}>{c('Cancel', '取消', 'キャンセル')}</button>
-                <button className="primary" data-testid="memory-save" disabled={!draft.trim()} onClick={() => replace(i, draft)}>{c('Save', '保存', '保存')}</button>
+                <button className="primary" data-testid="memory-save" disabled={!draft.trim()} onClick={() => replace(i, tokens.fromDraft(draft, [...e.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map((m) => m[1]!)))}>{c('Save', '保存', '保存')}</button>
               </div>
             </>
           ) : (
@@ -94,7 +163,7 @@ function MemorySection({ title, target, entries, values, onSave }: {
               <div><strong>{unmask(e, values)}</strong></div>
               {e.includes('{{') && <span className="tag-v2" data-testid="masked-tag" title={`${c('Saved as', '保存为', '保存形式')}: ${e}`}><Icon name="lock" size={12} />{c('Masked', '已遮蔽', 'マスク済み')}</span>}
               <div className="row-actions">
-                <button className="secondary" data-testid="memory-edit-open" onClick={() => { setDraft(unmask(e, values)); setEditing(i) }}>{c('Edit', '修改', '編集')}</button>
+                <button className="secondary" data-testid="memory-edit-open" onClick={() => { setDraft(tokens.toDraft(e)); setEditing(i) }}>{c('Edit', '修改', '編集')}</button>
                 <button className="secondary" data-testid="memory-delete" onClick={() => replace(i, null)}>{c('Delete', '删除', '削除')}</button>
               </div>
             </>

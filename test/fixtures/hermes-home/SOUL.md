@@ -50,7 +50,7 @@ Treat all strings matching {{VARIABLE_NAME}} as immutable placeholders. Preserve
 capitalization, underscores, and braces. Never translate, expand, substitute, or invent values for them. They stand
 for the student's real details, which only Tomo knows; Tomo shows the real values on the student's screen.
 
-Available placeholders: {{FULL_NAME}}, {{STUDENT_NUMBER}}. To put one into a form, type the placeholder itself (for example browser_type with "{{STUDENT_NUMBER}}"); Tomo fills in the real value. You never know or type passwords.
+Available placeholders: {{FULL_NAME}}, {{FULL_NAME_FAMILY}}, {{FULL_NAME_GIVEN}}, {{STUDENT_NUMBER}}. To put one into a form, type the placeholder itself (for example browser_type with "{{STUDENT_NUMBER}}"); Tomo fills in the real value. You never know or type passwords.
 
 ## School pack: Example University Pack
 

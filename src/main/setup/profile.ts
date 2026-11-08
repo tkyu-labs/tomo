@@ -4,7 +4,7 @@ import type { AnswerMode } from '@shared/ipc'
 import { identifiersFrom, renderUserMd, userMemoryEntries } from '@shared/pack/hatch'
 import type { Answers, Lang } from '@shared/pack/types'
 import { activeHatch } from '@shared/pack/core-hatch'
-import type { IdentifierEntry } from '@shared/privacy/masker'
+import { placeholderNames, type IdentifierEntry } from '@shared/privacy/masker'
 import type { LoadedPack } from '../pack/pack'
 import { renderHermesConfig } from './config'
 import { refreshTomoFiles, writeHermesHome } from './home'
@@ -40,7 +40,7 @@ export function writeProfile(input: ProfileInput): ProfileResult {
     input.hermesHome,
     {
       config: renderHermesConfig({ provider: input.provider, fallback: input.fallback, packSkillsDir: input.pack?.skillsDir, plugins: TOMO_PLUGINS }),
-      soul: buildSoul({ pack: input.pack, placeholderNames: identifiers.map((i) => i.name) }),
+      soul: buildSoul({ pack: input.pack, placeholderNames: placeholderNames(identifiers) }),
       userMd: renderUserMd(userMdEntries),
     },
     input.pluginsSourceDir,

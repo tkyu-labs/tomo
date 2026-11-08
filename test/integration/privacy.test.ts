@@ -60,8 +60,9 @@ describe('tomo-privacy end to end', () => {
   it('masks identifiers in tool output before the model sees them', async () => {
     const client = new HermesClient(hermes)
     const { session_id } = await client.createSession()
-    // The command builds the values in the shell, so the user's own text contains neither (Tomo masks user input).
-    await client.runTurn(session_id, 'TOOL:terminal ARGS:{"command":"echo Student $((23))B0001 is L$(echo i)n Mei"}')
+    // The command builds the values in the shell, so the user's own text contains neither the name nor its parts
+    // (Tomo masks user input; a given name of three letters alone is masked too).
+    await client.runTurn(session_id, 'TOOL:terminal ARGS:{"command":"echo Student $((23))B0001 is L$(echo i)n M$(echo e)i"}')
     const last = toolRequest('Student')
     expect(last).toContain('{{STUDENT_NUMBER}}')
     expect(last).toContain('{{FULL_NAME}}')

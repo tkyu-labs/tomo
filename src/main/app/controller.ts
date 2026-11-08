@@ -9,7 +9,7 @@ import type {
 import { USER_MD_SEPARATOR, identifiersFrom, renderUserMd } from '@shared/pack/hatch'
 import { activeHatch } from '@shared/pack/core-hatch'
 import type { Answers, Lang } from '@shared/pack/types'
-import { Masker, type IdentifierEntry } from '@shared/privacy/masker'
+import { Masker, displayValues, placeholderNames, type IdentifierEntry } from '@shared/privacy/masker'
 import { HermesClient, toTurnEvent } from '../hermes/client'
 import { buildHermesEnv } from '../hermes/env'
 import { HermesProcess, type HermesRuntime } from '../hermes/process'
@@ -536,7 +536,7 @@ export class AppController {
     const secrets = this.secrets.read()
     this.masker = new Masker(secrets.identifiers)
     const pack = this.installedPack()
-    if (this.settings.read().setupDone) refreshProfile(this.opts.paths.hermesHome, this.opts.pluginsDir, pack, secrets.identifiers.map((i) => i.name))
+    if (this.settings.read().setupDone) refreshProfile(this.opts.paths.hermesHome, this.opts.pluginsDir, pack, placeholderNames(secrets.identifiers))
     const browsers = (await import('./browsers')).findBrowsers(process.platform, this.opts.baseEnv.HOME ?? '', this.opts.baseEnv)
     const env = buildHermesEnv({
       base: this.opts.baseEnv,
@@ -661,7 +661,7 @@ export class AppController {
 
   // ------------------------------------------------------------------ chat
   displayValues(): Record<string, string> {
-    return Object.fromEntries(this.secrets.read().identifiers.map((i) => [i.name, i.parts?.name || i.values[0] || '']))
+    return displayValues(this.secrets.read().identifiers)
   }
 
   /** The identifiers the active Hatch asks for, with what the student gave (real values: shown on this screen only). */

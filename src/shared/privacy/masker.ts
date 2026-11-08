@@ -14,44 +14,106 @@ export interface IdentifierEntry {
 
 export const PLACEHOLDER_RE = /\{\{([A-Z][A-Z0-9_]*)\}\}/g
 const SPACE = '[\\s\\u3000]*'
+const LATIN_SEP = '[\\s\\u3000]*[,\\uFF0C]?[\\s\\u3000]*'
 const ALNUM_EDGE = '0-9A-Za-z\\uFF10-\\uFF19\\uFF21-\\uFF3A\\uFF41-\\uFF5A'
+const HAN = '\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\u3005'
+// A name part on its own that is short (one kanji, up to two letters) or in kana only counts with a form of address.
+const HONORIFIC = '(?=[\\s\\u3000]*(?:さん|さま|様|くん|君|ちゃん|先生|せんせい|氏|殿|同学|同學|老师|老師)|[\\s\\u3000-]*(?:san|sama|kun|chan|sensei)(?![A-Za-z]))'
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const isLatin = (s: string) => /^[0-9A-Za-z'.-]+$/.test(s)
+const isHan = (s: string) => new RegExp(`^[${HAN}]+$`).test(s)
 
 function fullwidth(ch: string): string {
   const code = ch.codePointAt(0)!
   return code >= 0x21 && code <= 0x7e && /[0-9A-Za-z]/.test(ch) ? String.fromCodePoint(code + 0xfee0) : ch
 }
 
+/** Hiragana ⇄ katakana (ふりがな and フリガナ are the same name). */
+function otherKana(ch: string): string {
+  const code = ch.codePointAt(0)!
+  if (code >= 0x3041 && code <= 0x3096) return String.fromCodePoint(code + 0x60)
+  if (code >= 0x30a1 && code <= 0x30f6) return String.fromCodePoint(code - 0x60)
+  return ch
+}
+
 function charClass(ch: string): string {
-  const variants = new Set([ch, ch.normalize('NFKC'), fullwidth(ch)])
+  const variants = new Set([ch, ch.normalize('NFKC'), fullwidth(ch), otherKana(ch)])
   if (variants.size === 1) return escape(ch)
   return '(?:' + [...variants].sort((a, b) => b.length - a.length).map(escape).join('|') + ')'
+}
+
+const chars = (s: string) => [...s].map(charClass).join('')
+
+/**
+ * Family and given name of one spelling: one space → "family given"; no space and kanji only → the first character is
+ * the family name (Chinese names); several spaces (names without a family name) or anything else → not split.
+ */
+export function nameParts(value: string): { family: string; given: string } | null {
+  const tokens = value.normalize('NFKC').trim().split(/[\s\u3000]+/).filter(Boolean)
+  if (tokens.length === 2) return { family: tokens[0]!, given: tokens[1]! }
+  if (tokens.length === 1 && isHan(tokens[0]!) && [...tokens[0]!].length >= 2) return { family: [...tokens[0]!][0]!, given: [...tokens[0]!].slice(1).join('') }
+  return null
+}
+
+/** Every placeholder an identifier list can produce: each name also has _FAMILY / _GIVEN when it can be split. */
+export function placeholderNames(identifiers: IdentifierEntry[]): string[] {
+  return identifiers.flatMap((i) => (i.kind === 'name' && nameParts(i.parts?.name || i.values[0] || '') ? [i.name, `${i.name}_FAMILY`, `${i.name}_GIVEN`] : [i.name]))
+}
+
+/** Real values for display, derived parts included (the renderer unmasks with them). */
+export function displayValues(identifiers: IdentifierEntry[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const i of identifiers) {
+    const shown = i.parts?.name || i.values[0] || ''
+    out[i.name] = shown
+    const parts = i.kind === 'name' ? nameParts(shown) : null
+    if (parts) { out[`${i.name}_FAMILY`] = parts.family; out[`${i.name}_GIVEN`] = parts.given }
+  }
+  return out
+}
+
+/** The pattern for a name part on its own, guarded so that it does not hit inside other words. */
+function partPattern(part: string): string {
+  const n = [...part].length
+  if (isLatin(part)) return `(?<![${ALNUM_EDGE}])${chars(part)}(?![${ALNUM_EDGE}])` + (n <= 2 ? HONORIFIC : '')
+  if (isHan(part) && n >= 2) return `(?<![${HAN}])${chars(part)}(?![${HAN}])`
+  return chars(part) + HONORIFIC // one kanji, kana, anything else
 }
 
 export class Masker {
   private patterns: [RegExp, string][] = []
   private byName = new Map<string, IdentifierEntry>()
+  private derived = new Map<string, string>()
 
   constructor(readonly identifiers: IdentifierEntry[]) {
-    const entries: [string, IdentifierEntry][] = []
+    // [length of the text it matches, priority (full names first), pattern, placeholder]
+    const rules: [number, number, string, string][] = []
     for (const ident of identifiers) {
       this.byName.set(ident.name, ident)
+      const first = ident.kind === 'name' ? nameParts(ident.parts?.name || ident.values[0] || '') : null
+      if (first) { this.derived.set(`${ident.name}_FAMILY`, first.family); this.derived.set(`${ident.name}_GIVEN`, first.given) }
       for (const raw of ident.values) {
         const value = (raw ?? '').normalize('NFKC').trim()
-        if ([...value].length >= 2) entries.push([value, ident])
+        if ([...value.replace(/[\s\u3000]+/g, '')].length < 2) continue // a single character would mask half the conversation
+        if (ident.kind !== 'name') {
+          rules.push([[...value].length, 0, `(?<![${ALNUM_EDGE}])${chars(value)}(?![${ALNUM_EDGE}])`, `{{${ident.name}}}`])
+          continue
+        }
+        const tokens = value.split(/[\s\u3000]+/).filter(Boolean)
+        const latin = tokens.every(isLatin)
+        const len = [...tokens.join('')].length
+        rules.push([len, 0, tokens.map(chars).join(latin ? LATIN_SEP : SPACE), `{{${ident.name}}}`])
+        if (latin && tokens.length === 2) rules.push([len, 0, [...tokens].reverse().map(chars).join(LATIN_SEP), `{{${ident.name}}}`])
+        const parts = nameParts(value)
+        if (parts) {
+          rules.push([[...parts.family].length, 1, partPattern(parts.family), `{{${ident.name}_FAMILY}}`])
+          rules.push([[...parts.given].length, 1, partPattern(parts.given), `{{${ident.name}_GIVEN}}`])
+        }
       }
     }
-    entries.sort((a, b) => [...b[0]].length - [...a[0]].length)
-    for (const [value, ident] of entries) {
-      let pattern: string
-      if (ident.kind === 'name') {
-        pattern = value.split(/[\s\u3000]+/).filter(Boolean).map((part) => [...part].map(charClass).join('')).join(SPACE)
-      } else {
-        pattern = `(?<![${ALNUM_EDGE}])` + [...value].map(charClass).join('') + `(?![${ALNUM_EDGE}])`
-      }
-      this.patterns.push([new RegExp(pattern, 'giu'), `{{${ident.name}}}`])
-    }
+    rules.sort((a, b) => b[0] - a[0] || a[1] - b[1])
+    for (const [, , pattern, placeholder] of rules) this.patterns.push([new RegExp(pattern, 'giu'), placeholder])
   }
 
   mask(text: string): string {
@@ -73,7 +135,7 @@ export class Masker {
   }
 
   valueOf(name: string): string | undefined {
-    return this.byName.get(name)?.values[0]
+    return this.byName.get(name)?.values[0] ?? this.derived.get(name)
   }
 
   names(): string[] {

@@ -48,6 +48,19 @@ describe('engine installer', () => {
     expect(inst.bundleError).toMatch(/failed its check/)
   })
 
+  it('an engine update never downloads the bundle (only the first install does)', async () => {
+    const data = tmp()
+    mkdirSync(join(data, 'engine'), { recursive: true })
+    writeFileSync(join(data, 'engine', 'installed.json'), JSON.stringify({ commit: 'old', tag: 'v0.21.7', extras: ENGINE_EXTRAS, dir: 'old' }))
+    const urls: string[] = []
+    const fake = (async (u: string) => { urls.push(u); return new Response('x', { status: 200, headers: { 'content-length': '1' } }) }) as unknown as typeof fetch
+    const inst = new EngineInstaller({ dataDir: data, hermesHome: join(data, 'hermes'), uv: 'uv', baseEnv: {}, fetchFn: fake, platform: 'darwin', arch: 'arm64',
+      bundles: { [HERMES_PIN.commit]: { 'darwin-arm64': { sha256: '0'.repeat(64), size: 1 } } } })
+    await expect(inst.prepare()).rejects.toThrow(/failed its check/)
+    expect(urls.some((u) => u.includes('/hermes/bundle/'))).toBe(false)
+    expect(urls[0]).toBe(`https://tomo.gakuen.ac/downloads/hermes/${HERMES_PIN.commit}.tar.gz`)
+  })
+
   it('counts an install without the extras this Tomo needs as not installed (it is re-synced)', () => {
     const data = tmp()
     const inst = new EngineInstaller({ dataDir: data, hermesHome: join(data, 'hermes'), uv: 'uv', baseEnv: {}, platform: 'darwin' })

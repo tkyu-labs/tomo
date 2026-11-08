@@ -71,5 +71,6 @@ describe.skipIf(!file || !existsSync(uv))('engine bundle', () => {
       expect(existsSync(join(tools, facts.packages.git!.entry))).toBe(true)
     }
     expect(existsSync(join(dir, 'data', 'engine', HERMES_PIN.commit.slice(0, 12), 'bundle'))).toBe(false) // unpacked bundle removed
+    expect(existsSync(join(dir, 'data', 'cache', 'uv'))).toBe(true) // its packages stay for later engine updates
   }, 600_000)
 })

@@ -10,10 +10,11 @@
 // switches to it, and only deletes the old one once the new one has started (rollback() otherwise). Installs from
 // before versioned folders (hermes-src and venv directly in <data>/engine) are read as the previous engine.
 //
-// Faster path: a complete engine bundle from Tomo's mirror (./bundles.json pins its SHA-256 per commit and target),
-// built by scripts/make-engine-bundle.mjs: the source, uv's package cache, the Python download and the tools. One
-// download from one server, then uv installs with no network at all (UV_OFFLINE; Python from the bundled file, still
-// checked against uv's own hashes). Any failure falls back to the online install above.
+// First install only: a complete engine bundle from Tomo's mirror (./bundles.json pins its SHA-256 per commit and
+// target), built by scripts/make-engine-bundle.mjs: the source, uv's package cache, the Python download and the tools.
+// One download from one server, then uv installs with no network at all (UV_OFFLINE; Python from the bundled file,
+// still checked against uv's own hashes). Its package cache stays as Tomo's uv cache, so a later engine update (the
+// migration) downloads only the new source and the packages that changed. Any failure falls back to the online install.
 import { fetchFirst, mirrorBase, sources, withRetry } from '../net/sources'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -209,7 +210,8 @@ export class EngineInstaller {
     if (!sameCommit) {
       rmSync(folder, { recursive: true, force: true })
       mkdirSync(folder, { recursive: true })
-      rt = await this.installFromBundle(report, folder)
+      // the bundle only speeds up the first install; an update reuses Python, the package cache and the tools
+      if (!m?.commit) rt = await this.installFromBundle(report, folder)
       if (!rt) {
         rmSync(folder, { recursive: true, force: true })
         mkdirSync(folder, { recursive: true })
@@ -284,6 +286,7 @@ export class EngineInstaller {
       await run(this.opts.uv, ['python', 'install', this.pin.python], { cwd: join(folder, 'hermes-src'), env })
       const rt = await this.syncPython(report, folder, { ...env, UV_OFFLINE: '1' }, 55)
       this.placeBundledTools(join(work, 'tools'))
+      this.keepPackageCache(join(work, 'uv-cache'))
       return rt
     } catch (e) {
       this.bundleError = e instanceof Error ? e.message : String(e)
@@ -292,6 +295,16 @@ export class EngineInstaller {
       rmSync(work, { recursive: true, force: true, maxRetries: 3 })
       rmSync(join(folder, 'bundle.tar.gz'), { force: true })
     }
+  }
+
+  /** The bundle's packages become Tomo's uv cache (the one the online install and later updates use). */
+  private keepPackageCache(from: string): void {
+    const cache = this.env(this.dir).UV_CACHE_DIR
+    if (!cache || !existsSync(from) || existsSync(cache)) return
+    try {
+      mkdirSync(join(cache, '..'), { recursive: true })
+      renameSync(from, cache)
+    } catch { /* only a later update gets slower */ }
   }
 
   /** agent-browser and the package manager's tools (Git on Windows) from the bundle, unless already there. */

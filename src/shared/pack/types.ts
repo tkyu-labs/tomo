@@ -7,7 +7,8 @@ export interface PackManifest {
   schema: number
   id: string
   name: I18n
-  school: { name: I18n; short: string; domain: string; country: string }
+  /** municipalities: 団体コード near the school (the school's own first), offered first in the Hatch's city question */
+  school: { name: I18n; short: string; domain: string; country: string; municipalities?: string[] }
   version: string
   description?: I18n
   license: string

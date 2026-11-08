@@ -320,7 +320,7 @@ export function Setup({ state, refresh, onDone }: { state: AppState; refresh: ()
                 {hatchPage < hatchPages && hatch.sections[hatchPage]!.intro && <p className="hatch-page-intro">{pick(hatch.sections[hatchPage]!.intro, locale)}</p>}
               </div>
               {hatchPage < hatchPages ? (
-                <HatchPage hatch={hatch} sectionIndex={hatchPage} answers={answers} prefilled={prefilled} onAnswers={(a, p) => { setAnswers(a); setPrefilled(p) }} lang={locale} />
+                <HatchPage hatch={hatch} sectionIndex={hatchPage} answers={answers} prefilled={prefilled} onAnswers={(a, p) => { setAnswers(a); setPrefilled(p) }} lang={locale} nearby={pack?.manifest.school.municipalities} />
               ) : (
                 <HatchSummary hatch={hatch} answers={answers} lang={locale} onEdit={setHatchPage} />
               )}

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react"
 import { HATCH_BUDGET, answerText, conditionHolds, isAnswered, prefills, setupQuestions, userMemoryEntries } from "@shared/pack/hatch"
 import { pick, type Answer, type Answers, type Hatch, type HatchQuestion, type Lang, type MultiAnswer } from "@shared/pack/types"
+import { MunicipalityPicker } from "./MunicipalityPicker"
 
 const ui = {
   skip: { en: "Skip", zh: "跳过", ja: "スキップ" },
@@ -40,6 +41,7 @@ export function HatchPage({
   onAnswers,
   prefilled,
   lang,
+  nearby,
 }: {
   hatch: Hatch
   sectionIndex: number
@@ -47,6 +49,8 @@ export function HatchPage({
   onAnswers: (next: Answers, prefilledIds: string[]) => void
   prefilled: string[]
   lang: Lang
+  /** the school pack's municipalities near the school (pack.yaml school.municipalities), offered first */
+  nearby?: string[]
 }) {
   const section = hatch.sections[sectionIndex]!
   const questions = setupQuestions(hatch, section.id, answers)
@@ -74,7 +78,7 @@ export function HatchPage({
   return (
     <div className="hatch-page">
       {questions.map((q) => (
-        <QuestionField key={q.id} q={q} value={answers[q.id]} answers={answers} onChange={(a) => set(q, a)} lang={lang} prefilled={prefilled.includes(q.id)} />
+        <QuestionField key={q.id} q={q} value={answers[q.id]} answers={answers} onChange={(a) => set(q, a)} lang={lang} prefilled={prefilled.includes(q.id)} nearby={nearby} />
       ))}
     </div>
   )
@@ -87,6 +91,7 @@ function QuestionField({
   onChange,
   lang,
   prefilled,
+  nearby,
 }: {
   q: HatchQuestion
   value: Answer | undefined
@@ -94,6 +99,7 @@ function QuestionField({
   onChange: (a: Answer | undefined) => void
   lang: Lang
   prefilled: boolean
+  nearby?: string[]
 }) {
   const t = (x: Record<Lang, string>) => x[lang]
   const [otherOpen, setOtherOpen] = useState(false)
@@ -125,8 +131,10 @@ function QuestionField({
         )
       }
       break
-    case "text":
     case "municipality":
+      control = <MunicipalityPicker id={id} value={(value as string) || undefined} onChange={(v) => onChange(v)} nearby={nearby} lang={lang} />
+      break
+    case "text":
       control = <input id={id} className="catalog-search-input" value={(value as string) ?? ""} placeholder={pick(q.placeholder, lang)} onChange={(e) => onChange(e.target.value)} />
       break
     case "longtext": {

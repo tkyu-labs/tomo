@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
-import { fetchFirst, sources } from '../net/sources'
+import { fetchFirst, mirrorBase, sources } from '../net/sources'
 import { compareVersions, loadPack, type LoadedPack } from './pack'
 
 const run = promisify(execFile)
@@ -66,9 +66,22 @@ export interface RemoteCatalog { commit: string; packs: CatalogEntry[] }
 
 const COMMIT = /^[0-9a-f]{40}$/
 
+/**
+ * TOMO_PACKS_CHANNEL=indev (development and testing): packs still being worked on, uploaded to the mirror's
+ * packs/indev/ in the same layout (tomo-ui mirror/push-indev.sh). Mirror only: GitHub has no such channel.
+ */
+export const packsChannel = (env: Record<string, string | undefined> = process.env): 'main' | 'indev' => (env.TOMO_PACKS_CHANNEL === 'indev' ? 'indev' : 'main')
+
+/** Mirror path (packs/… or packs/indev/…), then GitHub — except for the indev channel, which only the mirror has. */
+function packSources(path: string, github: string): string[] {
+  if (packsChannel() === 'main') return sources(`packs/${path}`, github)
+  const m = mirrorBase()
+  return m ? [`${m}/packs/indev/${path}`] : []
+}
+
 /** The commit main points to (mirror `packs/main`, else GitHub's API). */
 async function mainCommit(fetchFn: typeof fetch, repo: string): Promise<string> {
-  for (const url of sources('packs/main', `https://api.github.com/repos/${repo}/commits/main`)) {
+  for (const url of packSources('main', `https://api.github.com/repos/${repo}/commits/main`)) {
     try {
       const commit = (await (await fetchFirst([url], { headers: { accept: 'application/vnd.github.sha' } }, fetchFn)).text()).trim()
       if (COMMIT.test(commit)) return commit
@@ -80,7 +93,7 @@ async function mainCommit(fetchFn: typeof fetch, repo: string): Promise<string> 
 /** The commit main points to and that commit's catalog.json (mirror first, GitHub second). Two small requests. */
 export async function remoteCatalog(fetchFn: typeof fetch = fetch, repo = PACKS_REPO): Promise<RemoteCatalog> {
   const commit = await mainCommit(fetchFn, repo)
-  const cat = await fetchFirst(sources(`packs/${commit}/catalog.json`, `https://raw.githubusercontent.com/${repo}/${commit}/catalog.json`), {}, fetchFn)
+  const cat = await fetchFirst(packSources(`${commit}/catalog.json`, `https://raw.githubusercontent.com/${repo}/${commit}/catalog.json`), {}, fetchFn)
   return { commit, packs: ((await cat.json()) as { packs?: CatalogEntry[] }).packs ?? [] }
 }
 
@@ -106,7 +119,7 @@ async function withArchive<T>(commit: string, dataDir: string, fetchFn: typeof f
   const dir = join(dataDir, 'cache', 'pack-downloads')
   mkdirSync(dir, { recursive: true })
   const archive = join(dir, `tomo-packs-${commit}.tar.gz`)
-  const res = await fetchFirst(sources(`packs/${commit}.tar.gz`, `https://codeload.github.com/${repo}/tar.gz/${commit}`), {}, fetchFn)
+  const res = await fetchFirst(packSources(`${commit}.tar.gz`, `https://codeload.github.com/${repo}/tar.gz/${commit}`), {}, fetchFn)
   if (!res.body) throw new Error('pack download failed (empty answer)')
   await pipeline(Readable.fromWeb(res.body as never), createWriteStream(archive))
   const tmp = join(dir, `unpack-${commit}`)

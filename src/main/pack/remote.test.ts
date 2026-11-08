@@ -64,6 +64,23 @@ describe('pack catalog from tomo-packs main', () => {
     expect(calls.filter((u) => u.startsWith('https://api.github.com/') || u.startsWith('https://raw.githubusercontent.com/') || u.startsWith('https://codeload.github.com/')).length).toBe(3)
   })
 
+  it('TOMO_PACKS_CHANNEL=indev reads only the mirror\'s packs/indev', async () => {
+    const seen: string[] = []
+    const indev = (async (url: string) => {
+      seen.push(url)
+      if (url === 'https://tomo.gakuen.ac/downloads/packs/indev/main') return new Response(COMMIT)
+      if (url === `https://tomo.gakuen.ac/downloads/packs/indev/${COMMIT}/catalog.json`) return new Response(JSON.stringify(catalog))
+      if (url === `https://tomo.gakuen.ac/downloads/packs/indev/${COMMIT}.tar.gz`) return new Response(readFileSync(archive))
+      return new Response('not found', { status: 404 })
+    }) as typeof fetch
+    process.env.TOMO_PACKS_CHANNEL = 'indev'
+    try {
+      expect(readdirSync(await fetchCatalogPacks(join(work, 'data-indev'), '0.1.0', indev)).filter((n) => !n.startsWith('.'))).toEqual(['first-u'])
+    } finally { delete process.env.TOMO_PACKS_CHANNEL }
+    expect(seen.length).toBe(3)
+    expect(seen.every((u) => u.startsWith('https://tomo.gakuen.ac/downloads/packs/indev/'))).toBe(true)
+  })
+
   it('keeps the packs that match pack.lock and this Tomo, once per commit', async () => {
     calls.length = 0
     const data = join(work, 'data')

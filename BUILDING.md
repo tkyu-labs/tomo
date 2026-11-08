@@ -41,7 +41,9 @@ on the mirror: pinned SHA-256 for Hermes, `pack.lock` for packs, `sha512` in `la
 School packs are not part of the app and Tomo never reads them from a local folder, in development either: the
 pack choice reads tomo-packs `main` (through the mirror), downloads the chosen pack and updates it from `main` later
 (`src/main/pack/remote.ts`: catalog `lock_sha256`, every file checked against `pack.lock`). To try a pack change in
-Tomo, merge it into `main` (and sync the mirror). e2e tests serve fixture packs from a local stand-in mirror
+Tomo, merge it into `main` (and sync the mirror), or — maintainers — upload the working tree to the mirror's
+`packs/indev` and start Tomo with `npm run dev:indev` (Windows cmd: `scripts\dev-indev.cmd`; any build:
+`TOMO_PACKS_CHANNEL=indev`). That channel exists only on the mirror; there is no GitHub fallback for it. e2e tests serve fixture packs from a local stand-in mirror
 (`test/helpers/pack-mirror.mjs`, `TOMO_MIRROR_URL`).
 
 ## Tester builds with GakuenAI

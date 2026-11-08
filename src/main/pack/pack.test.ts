@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { compareVersions } from './pack'
+import { join } from 'node:path'
+import { compareVersions, loadPack } from './pack'
 
 describe('pack versions', () => {
   it('compares x.y.z versions', () => {
@@ -8,4 +9,11 @@ describe('pack versions', () => {
     expect(compareVersions('1.0.0', '0.9.9')).toBeGreaterThan(0)
   })
 
+})
+
+describe('skill titles', () => {
+  it('reads each skill title from SKILL.md front matter', () => {
+    const pack = loadPack(join(import.meta.dirname, '../../../test/fixtures/packs/example-u'))
+    expect(pack.skillTitles['campus-portal']).toEqual({ en: 'Portal', zh: '门户', ja: 'ポータル' })
+  })
 })

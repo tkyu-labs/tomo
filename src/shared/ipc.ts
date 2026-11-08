@@ -1,6 +1,6 @@
 // The typed bridge between the renderer and the main process. The renderer never sees Node, the file system or
 // the Hermes process; everything goes through `window.tomo`.
-import type { Answers, Hatch, Lang, PackManifest } from './pack/types'
+import type { Answers, Hatch, I18n, Lang, PackManifest } from './pack/types'
 
 export interface AppInfo {
   version: string
@@ -109,6 +109,8 @@ export interface PackSummary {
   id: string
   manifest: PackManifest
   hatch: Hatch
+  /** skill folder → title for the student (only for the installed pack) */
+  skillTitles?: Record<string, I18n>
 }
 
 export type EngineState = 'stopped' | 'starting' | 'ready' | 'crashed'

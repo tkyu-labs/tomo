@@ -1,7 +1,7 @@
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
-import type { Hatch, PackManifest } from '@shared/pack/types'
+import type { Hatch, I18n, PackManifest } from '@shared/pack/types'
 
 export interface LoadedPack {
   dir: string
@@ -9,6 +9,24 @@ export interface LoadedPack {
   hatch: Hatch
   soul: string
   skillsDir: string
+  /** Each skill's title for the student (SKILL.md metadata.tomo.title), by folder name. */
+  skillTitles: Record<string, I18n>
+}
+
+/** Skill titles from the SKILL.md front matter; a skill without one is simply left out. */
+export function readSkillTitles(skillsDir: string): Record<string, I18n> {
+  const titles: Record<string, I18n> = {}
+  if (!existsSync(skillsDir)) return titles
+  for (const name of readdirSync(skillsDir)) {
+    const file = join(skillsDir, name, 'SKILL.md')
+    if (!existsSync(file)) continue
+    const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, 'utf8'))?.[1]
+    try {
+      const title = (parse(front ?? '') as { metadata?: { tomo?: { title?: I18n } } } | null)?.metadata?.tomo?.title
+      if (title?.en) titles[name] = title
+    } catch { /* a broken front matter only loses the title */ }
+  }
+  return titles
 }
 
 export function loadPack(dir: string): LoadedPack {
@@ -16,7 +34,7 @@ export function loadPack(dir: string): LoadedPack {
   const hatch = parse(readFileSync(join(dir, 'hatch.yaml'), 'utf8')) as Hatch
   const soul = readFileSync(join(dir, 'soul.md'), 'utf8')
   if (!manifest?.id || manifest.schema !== 1) throw new Error(`not a Tomo pack (schema 1): ${dir}`)
-  return { dir, manifest, hatch, soul, skillsDir: join(dir, 'skills') }
+  return { dir, manifest, hatch, soul, skillsDir: join(dir, 'skills'), skillTitles: readSkillTitles(join(dir, 'skills')) }
 }
 
 /**

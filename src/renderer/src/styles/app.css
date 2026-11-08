@@ -12,7 +12,11 @@
 .md-table th { color: var(--text-muted); font-weight: 600; }
 /* inside an answer: aligned with the answer text and the avatar's top edge (the base rule indents it by 42px) */
 .answer > .tool-summary.answer-tool { margin: 0 0 10px; }
-.tool-summary ul { margin: 6px 0 0; padding-left: 1.2em; color: var(--text-muted); font-size: 12px; }
+.tool-step-list { margin: 0; padding: 0 0 8px 21px; list-style: none; display: grid; gap: 3px; font-size: 12.5px; color: var(--text-muted); }
+.tool-step-list li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tool-step-list li .icon { color: var(--success); flex: none; }
+.tool-step-list .tool-step-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-step-list .tool-step-time { margin-left: auto; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .topic-icon .brand-mark { width: 40px; height: 40px; font-size: 20px; }
 .tomo-card { margin: 10px 0 4px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-card); }
 .tomo-card-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--text-muted); font-size: 12px; }
@@ -120,3 +124,4 @@ html[data-platform="darwin"] .hatch-brand > * { -webkit-app-region: no-drag; }
 .private-add-name { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-muted); }
 .identity-add { gap: 10px; }
 .identity-add .private-add-name { margin-top: 0; white-space: nowrap; }
+.tool-step-list .spinner.small { width: 10px; height: 10px; border-width: 1.5px; flex: none; }

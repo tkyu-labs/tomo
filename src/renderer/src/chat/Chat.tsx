@@ -8,7 +8,9 @@ import { Markdown } from './Markdown'
 import { Card, type CardData } from './Card'
 import { providerLabel } from '../setup/ProviderSheet'
 
-export interface ToolStep { id: string; name: string; done: boolean; seconds?: number | null }
+import { SLOW_STEP_S, mergeSteps, stepGroup, stepText, type ToolStep } from './toolSteps'
+
+export type { ToolStep }
 export type Msg =
   | { role: 'user'; text: string }
   | { role: 'assistant'; text: string; tools: ToolStep[]; streaming: boolean; cards?: CardData[]; fallback?: { provider: ProviderId; model: string; from: ProviderId }; personalSites?: string[] }
@@ -41,7 +43,7 @@ export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmaske
       const m = ensure()
       if (e.name === 'tomo_card' && e.args && typeof e.args.kind === 'string') {
         m.cards = [...(m.cards ?? []), { kind: e.args.kind, title: e.args.title as string | undefined, data: (e.args.data ?? {}) as Record<string, unknown> }]
-      } else m.tools.push({ id: e.toolId, name: e.name, done: false })
+      } else m.tools.push({ id: e.toolId, name: e.name, done: false, args: e.args })
       break
     }
     case 'tool.complete': {
@@ -110,13 +112,9 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
   }
 
   const providerName = (id: ProviderId) => (id === 'custom' ? c('Custom endpoint', '自定义接口', 'カスタムエンドポイント') : providerLabel(id))
-  const toolLabel = (name: string) => {
-    if (name.startsWith('browser_')) return c('Browser', '浏览器', 'ブラウザ')
-    if (name === 'skill_view' || name === 'skills_list') return c('Reading a skill', '读取技能', 'スキルを確認')
-    if (name.startsWith('web_')) return c('Web search', '网页搜索', 'Web 検索')
-    if (name === 'memory') return c('Memory', '记忆', 'メモリー')
-    return name
-  }
+  const skillTitles = pack?.skillTitles ?? {}
+  // one plain sentence per step; arguments arrive masked and are shown with the real values on the student's screen
+  const stepLine = (t: ToolStep) => unmask(pick(stepText(t, skillTitles), locale), values)
 
   return (
     <main className="main" data-testid="chat">
@@ -158,17 +156,25 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
             <div key={i} className="assistant-message" data-testid="assistant-message">
               <div className="assistant-avatar"><span>伴</span></div>
               <div className="answer">
-                {m.tools.length > 0 && (
+                {m.tools.length > 0 && ((steps) => (
                   <details className="tool-summary answer-tool" data-testid="tool-steps">
                     <summary>
                       {m.tools.every((t) => t.done) ? <Icon name="check" size={14} /> : <span className="spinner" />}
-                      {m.tools.map((t) => toolLabel(t.name)).filter((v, j, a) => a.indexOf(v) === j).join(' · ')}
-                      {' · '}{c(`${m.tools.length} steps`, `${m.tools.length} 个步骤`, `${m.tools.length} ステップ`)}
+                      {m.tools.map((t) => pick(stepGroup(t.name), locale)).filter((v, j, a) => a.indexOf(v) === j).join(' · ')}
+                      {' · '}{c(`${steps.length} steps`, `${steps.length} 个步骤`, `${steps.length} ステップ`)}
                       <Icon name="chevron" size={13} />
                     </summary>
-                    <ul>{m.tools.map((t) => <li key={t.id}><code>{t.name}</code>{t.seconds != null ? ` · ${t.seconds.toFixed(1)} s` : ''}</li>)}</ul>
+                    <ol className="tool-step-list">
+                      {steps.map((t) => (
+                        <li key={t.id} data-testid="tool-step" title={t.name}>
+                          {t.done ? <Icon name="check" size={12} /> : <span className="spinner small" />}
+                          <span className="tool-step-text">{stepLine(t)}</span>
+                          {t.seconds != null && t.seconds >= SLOW_STEP_S && <span className="tool-step-time">{c(`${t.seconds.toFixed(1)} s`, `${t.seconds.toFixed(1)} 秒`, `${t.seconds.toFixed(1)} 秒`)}</span>}
+                        </li>
+                      ))}
+                    </ol>
                   </details>
-                )}
+                ))(mergeSteps(m.tools, (t) => `${t.name}|${pick(stepText(t, skillTitles), 'en')}`))}
                 {m.text ? <div className="answer-body" data-testid="answer-text"><Markdown text={m.text} /></div> : m.streaming && !m.cards?.length ? <p className="working-text">{c('Thinking…', '思考中…', '考えています…')}</p> : null}
                 {m.cards?.map((card, j) => <Card key={j} card={card} values={values} />)}
                 {m.personalSites?.length ? ((sites) => (

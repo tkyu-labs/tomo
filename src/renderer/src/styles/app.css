@@ -112,7 +112,8 @@ html[data-platform="darwin"] .hatch-brand > * { -webkit-app-region: no-drag; }
 /* Hatch: municipality picker (search Japan's official list; nearby first) */
 .municipality-picker { display: grid; gap: 6px; }
 .municipality-note { min-height: 1.5em; }
-.municipality-results { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; height: 98px; overflow-y: auto; }
-.municipality-results .hatch-chip-btn { display: inline-flex; align-items: baseline; gap: 6px; }
+/* exactly three rows of fixed-height chips (more scroll inside); the padding keeps the chips' edges and shadows whole */
+.municipality-results { --chip-h: 30px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; height: calc(3 * var(--chip-h) + 2 * 6px + 6px); padding: 3px; margin: -3px; overflow-y: auto; }
+.municipality-results .hatch-chip-btn { box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: var(--chip-h); line-height: 1; }
 .municipality-results small { color: var(--text-muted); font-size: 11px; }
 .municipality-chosen { display: flex; align-items: center; gap: 8px; }

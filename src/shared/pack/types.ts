@@ -21,6 +21,9 @@ export interface PackManifest {
     /** Sites whose pages hold the student's personal data: Tomo shows them only headings and controls and asks before
      * sending any value read there. */
     personal_origins?: string[]
+    /** What the student calls each personal-data site ({ "portal.example-u.ac.jp": "CampusSquare" }); optional, the
+     * host name is shown otherwise. A separate map so `personal_origins` stays a plain list for older Tomo. */
+    personal_names?: Record<string, string>
     /** The Hatch question whose answer can refuse reading personal data at all (e.g. grades_consent = never). */
     personal_consent?: { question: string; refuse: string[] }
     computer_use: boolean
@@ -75,3 +78,16 @@ export type MultiAnswer = { values: (string | number)[]; other?: string }
 export type IdentifierAnswer = Partial<Record<'name' | 'furigana', string>>
 export type Answer = string | number | MultiAnswer | IdentifierAnswer
 export type Answers = Record<string, Answer | undefined>
+
+/** The name to show for a personal-data site (its pack name, else the host). */
+export function personalSiteName(manifest: PackManifest | undefined, host: string): string {
+  const names = manifest?.permissions.personal_names ?? {}
+  const h = host.toLowerCase()
+  const key = Object.keys(names).find((o) => h === o.toLowerCase() || h.endsWith('.' + o.toLowerCase()))
+  return key ? names[key]! : host
+}
+
+/** Every personal-data site of a pack by its shown name (the one-time question and Settings list them). */
+export function personalSiteNames(manifest: PackManifest | undefined): string[] {
+  return [...new Set((manifest?.permissions.personal_origins ?? []).map((o) => personalSiteName(manifest, o)))]
+}

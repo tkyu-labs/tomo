@@ -3,6 +3,8 @@ import type { PackManifest } from '@shared/pack/types'
 export interface SoulInput {
   pack?: { manifest: PackManifest; soul: string }
   placeholderNames: string[]
+  /** {{PERSONAL_n}} → what it is ("school mail"), for the details the student added */
+  placeholderLabels?: Record<string, string>
 }
 
 const BASE = `# Tomo（伴）
@@ -62,7 +64,7 @@ for the student's real details, which only Tomo knows; Tomo shows the real value
 /** SOUL.md = Tomo base + placeholder rule and names + the pack's school fragment. */
 export function buildSoul(input: SoulInput): string {
   const names = input.placeholderNames.length
-    ? `\n\nAvailable placeholders: ${input.placeholderNames.map((n) => `{{${n}}}`).join(', ')}. To put one into a form, type the placeholder itself (for example browser_type with "{{STUDENT_NUMBER}}"); Tomo fills in the real value. You never know or type passwords.`
+    ? `\n\nAvailable placeholders: ${input.placeholderNames.map((n) => `{{${n}}}${input.placeholderLabels?.[n] ? ` (the student's ${input.placeholderLabels[n]})` : ''}`).join(', ')}. To put one into a form, type the placeholder itself (for example browser_type with "{{STUDENT_NUMBER}}"); Tomo fills in the real value. You never know or type passwords.`
     : ''
   const pack = input.pack
     ? `\n\n## School pack: ${input.pack.manifest.name.en}\n\n${input.pack.soul.replace(/^# .*\n+/, '').trim()}\n`

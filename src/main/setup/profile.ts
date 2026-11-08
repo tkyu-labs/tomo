@@ -57,8 +57,8 @@ export function writeConfig(hermesHome: string, provider: ProviderSelection, fal
 }
 
 /** Engine start: Tomo's plugins and SOUL.md as this app version ships them (see refreshTomoFiles). */
-export function refreshProfile(hermesHome: string, pluginsSourceDir: string, pack: LoadedPack | undefined, placeholderNames: string[]): void {
-  refreshTomoFiles(hermesHome, buildSoul({ pack, placeholderNames }), pluginsSourceDir, TOMO_PLUGINS)
+export function refreshProfile(hermesHome: string, pluginsSourceDir: string, pack: LoadedPack | undefined, placeholderNames: string[], placeholderLabels?: Record<string, string>): void {
+  refreshTomoFiles(hermesHome, buildSoul({ pack, placeholderNames, placeholderLabels }), pluginsSourceDir, TOMO_PLUGINS)
 }
 
 export type PersonalConsent = 'granted' | 'refused' | 'ask'

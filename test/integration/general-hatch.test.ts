@@ -54,4 +54,16 @@ describe('general Hatch (no school pack)', () => {
     expect(user).not.toContain('skipped')
     expect(ctl.displayValues()).toEqual({ PREFERRED_NAME: 'Mei-chan' })
   })
+
+  it('a detail the student adds is hidden like an identifier, survives the Hatch and goes when emptied', async () => {
+    const name = await ctl.addPersonal('residence card number', 'AB12345678CD', false)
+    expect(name).toBe('PERSONAL_1')
+    expect(ctl.identities().find((f) => f.id === 'custom:PERSONAL_1')).toMatchObject({ value: 'AB12345678CD', custom: { kind: 'id' } })
+    expect(ctl.displayValues()).toMatchObject({ PERSONAL_1: 'AB12345678CD' })
+    expect(await ctl.finishSetup({ preferred_name: { name: 'Mei-chan' } })).toEqual({ ok: true })
+    expect(ctl.displayValues()).toMatchObject({ PERSONAL_1: 'AB12345678CD' })
+    await ctl.setIdentity('custom:PERSONAL_1', '')
+    expect(ctl.identities().some((f) => f.id === 'custom:PERSONAL_1')).toBe(false)
+    expect(ctl.displayValues()).not.toHaveProperty('PERSONAL_1')
+  })
 })

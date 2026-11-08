@@ -91,10 +91,11 @@ def test_register_pops_env(monkeypatch):
     class Ctx:
         def register_hook(self, name, fn): calls.append(name)
         def register_middleware(self, kind, fn): calls.append(kind)
+        def register_tool(self, name, toolset, schema, handler, **_): calls.append(name)
 
     tomo_privacy.register(Ctx())
     assert "TOMO_PRIVATE" not in os.environ
-    assert {"tool_execution", "llm_request", "transform_tool_result"} <= set(calls)
+    assert {"tool_execution", "llm_request", "transform_tool_result", "tomo_private_add"} <= set(calls)
 
 
 def test_shared_cases_match_typescript():

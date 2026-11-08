@@ -9,7 +9,7 @@ import type {
 import { USER_MD_SEPARATOR, identifiersFrom, renderUserMd } from '@shared/pack/hatch'
 import { activeHatch } from '@shared/pack/core-hatch'
 import type { Answers, Lang } from '@shared/pack/types'
-import { Masker, displayValues, placeholderNames, type IdentifierEntry } from '@shared/privacy/masker'
+import { Masker, displayValues, placeholderLabels, placeholderNames, type IdentifierEntry } from '@shared/privacy/masker'
 import { HermesClient, toTurnEvent } from '../hermes/client'
 import { buildHermesEnv } from '../hermes/env'
 import { HermesProcess, type HermesRuntime } from '../hermes/process'
@@ -439,7 +439,8 @@ export class AppController {
         const hatch = activeHatch(pack?.hatch)
         const identifiers = identifiersFrom(hatch, answers)
         const idQuestions = new Set(hatch.questions.filter((q) => q.type === 'identifier').map((q) => q.id))
-        this.secrets.update((d) => { d.identifiers = identifiers })
+        // the Hatch's identifiers are replaced; details the student added in "About you" stay
+        this.secrets.update((d) => { d.identifiers = [...identifiers, ...d.identifiers.filter((i) => i.custom)] })
         this.settings.update((st) => { st.answers = Object.fromEntries(Object.entries(answers).filter(([k]) => !idQuestions.has(k))) })
       })
       await step('profile', () => this.writeProfile(answers))
@@ -466,8 +467,9 @@ export class AppController {
     if (!s.packId) return
     rmSync(join(this.opts.paths.data, 'packs', s.packId), { recursive: true, force: true })
     this.settings.update((st) => { st.packId = undefined; st.answers = {}; st.hatchPending = true; st.personalConsent = undefined })
-    this.secrets.update((d) => { d.identifiers = [] })
-    this.masker = new Masker([])
+    // the pack's identifiers go with it; details the student added themselves stay
+    this.secrets.update((d) => { d.identifiers = d.identifiers.filter((i) => i.custom) })
+    this.masker = new Masker(this.secrets.read().identifiers)
     this.packUpdater.state = { checking: false }
   }
 
@@ -543,7 +545,7 @@ export class AppController {
     const secrets = this.secrets.read()
     this.masker = new Masker(secrets.identifiers)
     const pack = this.installedPack()
-    if (this.settings.read().setupDone) refreshProfile(this.opts.paths.hermesHome, this.opts.pluginsDir, pack, placeholderNames(secrets.identifiers))
+    if (this.settings.read().setupDone) refreshProfile(this.opts.paths.hermesHome, this.opts.pluginsDir, pack, placeholderNames(secrets.identifiers), placeholderLabels(secrets.identifiers))
     const browsers = (await import('./browsers')).findBrowsers(process.platform, this.opts.baseEnv.HOME ?? '', this.opts.baseEnv)
     const env = buildHermesEnv({
       base: this.opts.baseEnv,
@@ -676,8 +678,25 @@ export class AppController {
     const ids = this.secrets.read().identifiers
     return activeHatch(this.installedPack()?.hatch).questions.filter((q) => q.type === 'identifier' && q.variable).map((q) => {
       const e = ids.find((i) => i.name === q.variable)
-      return { id: q.id, variable: q.variable!, label: q.label, why: q.why, aliases: q.aliases, value: q.aliases ? namePartsOf(e, q.aliases) : (e?.values[0] ?? '') }
-    })
+      return { id: q.id, variable: q.variable!, label: q.label, why: q.why, aliases: q.aliases, value: q.aliases ? namePartsOf(e, q.aliases) : (e?.values[0] ?? '') } as IdentityField
+    }).concat(ids.filter((i) => i.custom).map((i) => ({
+      id: `custom:${i.name}`, variable: i.name, label: { en: i.custom!.label, zh: i.custom!.label, ja: i.custom!.label },
+      value: i.values[0] ?? '', custom: { kind: i.kind === 'name' ? 'name' : 'id' },
+    })))
+  }
+
+  /** A personal detail of the student's own (not a Hatch question): {{PERSONAL_n}}, masked from the next question on. */
+  async addPersonal(label: string, value: string, isName: boolean): Promise<string> {
+    const clean = value.trim()
+    if (!label.trim() || !clean) throw new Error('A name and a value are needed.')
+    const ids = this.secrets.read().identifiers
+    let n = 1
+    while (ids.some((i) => i.name === `PERSONAL_${n}`)) n++
+    const name = `PERSONAL_${n}`
+    this.secrets.update((d) => { d.identifiers.push({ name, values: [clean], kind: isName ? 'name' : 'id', label: label.trim(), custom: { label: label.trim() } }) })
+    this.masker = new Masker(this.secrets.read().identifiers)
+    await this.reloadEngineWhenIdle()
+    return name
   }
 
   /**
@@ -686,6 +705,19 @@ export class AppController {
    * the engine reloads between questions so the privacy plugin knows the new value.
    */
   async setIdentity(id: string, value: string | Record<string, string>): Promise<void> {
+    if (id.startsWith('custom:')) {
+      // a detail the student added: change its value, or delete it when emptied
+      const name = id.slice('custom:'.length)
+      const v = typeof value === 'string' ? value.trim() : ''
+      this.secrets.update((d) => {
+        const e = d.identifiers.find((i) => i.name === name && i.custom)
+        if (e && v) e.values = [v]
+        if (!v) d.identifiers = d.identifiers.filter((i) => !(i.name === name && i.custom))
+      })
+      this.masker = new Masker(this.secrets.read().identifiers)
+      await this.reloadEngineWhenIdle()
+      return
+    }
     const hatch = activeHatch(this.installedPack()?.hatch)
     const q = hatch.questions.find((x) => x.id === id && x.type === 'identifier' && x.variable)
     if (!q) throw new Error(`unknown identifier ${id}`)

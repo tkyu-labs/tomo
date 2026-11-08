@@ -36,15 +36,22 @@ try {
   await inject({ id: 'r3', method: 'clarify', params: { questions: [{ qid: 'q0', question: 'CampusSquare で確認した累積GPAを、このチャットに表示してもよいですか？' }] } })
   await sleep(400); report.yesNo = await dialog(); await close(); await sleep(300)
   await inject({ id: 'r4', method: 'clarify', params: { questions: [{ qid: 'q0', question: 'Which course do you mean?' }] } })
-  await sleep(400); report.open = await dialog(); await close()
+  await sleep(400); report.open = await dialog(); await close(); await sleep(300)
+  // the agent offers to hide a detail: the student types the value, it lands in the encrypted store (never the engine)
+  await inject({ id: 'r5', method: 'approval', params: { tool_name: 'tomo_private_add', description: '[tomo-privacy] ' + JSON.stringify({ kind: 'private-add', label: 'residence card number', why: '' }) } })
+  await sleep(400); report.add = await dialog()
+  await app.evaluate(`(() => { const i = document.querySelector('[data-testid=private-add-value]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'AB12345678CD'); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+  await sleep(100); await app.evaluate(`document.querySelector('[data-testid=private-add-save]').click(), true`); await sleep(600)
+  report.added = await app.evaluate(`window.tomo.identities().then((f) => f.filter((x) => x.custom).map((x) => x.label.en + '=' + x.value))`)
 } finally {
   await app.close()
   removeDir(data)
 }
 console.log(JSON.stringify(report, null, 2))
-const ok = report.consent?.kind === 'consent' && report.consent.title?.includes('May Tomo read your grades') && report.consent.buttons.join('|') === "Don't allow|Allow"
+const ok = report.consent?.kind === 'consent' && report.consent.title?.includes('May Tomo read your personal information') && report.consent.buttons.join('|') === "Don't allow|Allow"
   && report.choices?.choices.join('|') === 'This term|Last term' && report.choices.text
   && report.yesNo?.choices.join('|') === 'はい|いいえ' && report.yesNo.text
   && report.open?.choices.length === 0 && report.open.text
+  && report.add?.kind === 'private-add' && report.added?.join() === 'residence card number=AB12345678CD'
 console.log(ok ? 'DIALOGS OK' : 'DIALOGS FAILED')
 process.exitCode = ok ? 0 : 1

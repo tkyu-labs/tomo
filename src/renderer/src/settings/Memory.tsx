@@ -88,8 +88,11 @@ function IdentitySection({ onChange }: { onChange: () => void }) {
   const [fields, setFields] = useState<IdentityField[] | null>(null)
   const [draft, setDraft] = useState<Record<string, string | Record<string, string>>>({})
   const [busy, setBusy] = useState(false)
+  const [newLabel, setNewLabel] = useState('')
+  const [newValue, setNewValue] = useState('')
+  const [newIsName, setNewIsName] = useState(false)
   useEffect(() => { void window.tomo.identities().then((f) => { setFields(f); setDraft(Object.fromEntries(f.map((x) => [x.id, x.value]))) }) }, [])
-  if (!fields?.length) return null
+  if (!fields) return null
   const alias: Record<string, string> = { name: c('Name (kanji or romaji)', '姓名（汉字或罗马字）', '氏名（漢字・ローマ字）'), furigana: c('Furigana', 'フリガナ', 'フリガナ') }
   const changed = fields.filter((f) => JSON.stringify(draft[f.id]) !== JSON.stringify(f.value))
   const save = async () => {
@@ -100,10 +103,20 @@ function IdentitySection({ onChange }: { onChange: () => void }) {
       onChange()
     } finally { setBusy(false) }
   }
+  const addDetail = async () => {
+    setBusy(true)
+    try {
+      await window.tomo.addPersonal(newLabel, newValue, newIsName)
+      setNewLabel(''); setNewValue(''); setNewIsName(false)
+      const f = await window.tomo.identities()
+      setFields(f); setDraft(Object.fromEntries(f.map((x) => [x.id, x.value])))
+      onChange()
+    } finally { setBusy(false) }
+  }
   return (
     <section className="settings-section" data-testid="identity">
-      <h2>{c('Name and student number', '姓名与学号', '氏名と学籍番号')}</h2>
-      <p className="identity-note">{c('Kept encrypted on this computer and replaced before anything reaches the AI. Change them only here.', '加密保存在这台电脑上，交给 AI 之前一律替换掉。只能在这里修改。', 'このコンピューターに暗号化して保存し、AI に届く前に必ず置き換えます。変更はここでだけ行えます。')}</p>
+      <h2>{c('Personal details Tomo hides', 'Tomo 替你遮盖的个人信息', 'Tomo が隠す個人情報')}</h2>
+      <p className="identity-note">{c('Kept encrypted on this computer and replaced before anything reaches the AI. Change them only here. Add anything else that could identify you (school mail, phone, residence card number …).', '加密保存在这台电脑上，交给 AI 之前一律替换掉，只能在这里修改。其他能认出你的信息（学校邮箱、电话、在留卡号码……）也可以加进来。', 'このコンピューターに暗号化して保存し、AI に届く前に必ず置き換えます。変更はここでだけ行えます。あなたを特定できるほかの情報（学校のメール、電話番号、在留カード番号など）も追加できます。')}</p>
       {fields.map((f) => (
         <div className="setting-row identity-row" key={f.id} data-testid={`identity-${f.id}`}>
           <div><strong>{f.label[locale]}</strong></div>
@@ -119,6 +132,15 @@ function IdentitySection({ onChange }: { onChange: () => void }) {
       ))}
       <div className="setting-row identity-actions">
         <button className="primary" data-testid="identity-save" disabled={!changed.length || busy} onClick={() => void save()}>{c('Save', '保存', '保存')}</button>
+      </div>
+      <div className="setting-row identity-row identity-add" data-testid="identity-add">
+        <div><strong>{c('Add a detail', '添加个人信息', '情報を追加')}</strong></div>
+        <div className="identity-inputs">
+          <input className="catalog-search-input" data-testid="identity-add-label" placeholder={c('What it is (school mail)', '名称（学校邮箱）', '名前（学校のメール）')} value={newLabel} onChange={(e) => setNewLabel(e.target.value)} />
+          <input className="catalog-search-input" data-testid="identity-add-value" placeholder={c('Value', '内容', '内容')} value={newValue} autoComplete="off" spellCheck={false} onChange={(e) => setNewValue(e.target.value)} />
+        </div>
+        <label className="private-add-name"><input type="checkbox" checked={newIsName} onChange={(e) => setNewIsName(e.target.checked)} /> {c('a name', '人名', '人名')}</label>
+        <button className="secondary" data-testid="identity-add-save" disabled={!newLabel.trim() || !newValue.trim() || busy} onClick={() => void addDetail()}>{c('Add', '添加', '追加')}</button>
       </div>
     </section>
   )

@@ -153,3 +153,14 @@ def test_a_filled_password_field_blocks_page_reads_but_not_the_sign_in_click():
     assert ran == [] and "password" in out and "browser_click" in out and asked == []
     clicked = run("browser_click", {"ref": "@e3"}, lambda a: json.dumps({"success": True}))
     assert json.loads(clicked)["success"] is True
+
+
+def test_private_add_asks_with_the_label_only_and_reports_the_answer():
+    for approve, word in ((True, "Saved"), (False, "did not")):
+        asked = []
+        cb = tp.build(tp.Policy(payload()), Ctx(OTHER), lambda tool, msg: (asked.append(msg), (approve, ""))[1])
+        out = cb["private_add"]({"label": "residence card number", "why": "It was on the page."})
+        assert len(asked) == 1 and asked[0].startswith(tp.MARK)
+        req = json.loads(asked[0][len(tp.MARK):])
+        assert req == {"kind": "private-add", "label": "residence card number", "why": "It was on the page."}
+        assert word in out

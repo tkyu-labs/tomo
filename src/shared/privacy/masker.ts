@@ -10,6 +10,8 @@ export interface IdentifierEntry {
   label?: string
   /** names: each spelling by its field (name / furigana), so an empty field never shifts the others */
   parts?: Record<string, string>
+  /** added by the student in "About you" (not a Hatch question): what it is, in the student's words */
+  custom?: { label: string }
 }
 
 export const PLACEHOLDER_RE = /\{\{([A-Z][A-Z0-9_]*)\}\}/g
@@ -59,6 +61,11 @@ export function nameParts(value: string): { family: string; given: string } | nu
 /** Every placeholder an identifier list can produce: each name also has _FAMILY / _GIVEN when it can be split. */
 export function placeholderNames(identifiers: IdentifierEntry[]): string[] {
   return identifiers.flatMap((i) => (i.kind === 'name' && nameParts(i.parts?.name || i.values[0] || '') ? [i.name, `${i.name}_FAMILY`, `${i.name}_GIVEN`] : [i.name]))
+}
+
+/** What a placeholder stands for, for the agent: only the details the student added (their own words, never a value). */
+export function placeholderLabels(identifiers: IdentifierEntry[]): Record<string, string> {
+  return Object.fromEntries(identifiers.filter((i) => i.custom).map((i) => [i.name, i.custom!.label]))
 }
 
 /** Real values for display, derived parts included (the renderer unmasks with them). */

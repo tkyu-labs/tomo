@@ -19,6 +19,8 @@ export interface IdentityField {
   /** names: one field per spelling (name / furigana); otherwise a single value */
   aliases?: ('name' | 'furigana')[]
   value: string | Record<string, string>
+  /** added by the student (id = "custom:<VARIABLE>"); `kind` name = matched like a name */
+  custom?: { kind: 'id' | 'name' }
 }
 export interface UsageSummary { month: string; usd: number | null; models: { model: string; tokens: { input: number; output: number; cacheRead: number }; usd: number | null }[] }
 export type UiScale = 'auto' | number
@@ -241,6 +243,8 @@ export interface TomoApi {
   identities(): Promise<IdentityField[]>
   /** Change one of them: stored encrypted, masked from now on (the engine reloads between questions) */
   setIdentity(id: string, value: string | Record<string, string>): Promise<void>
+  /** Add a personal detail of the student's own (school mail, residence card number, …): masked from then on */
+  addPersonal(label: string, value: string, isName: boolean): Promise<string>
   /** GakuenAI: this month's spend, estimated with OpenRouter prices (no limit: the relay's is not known) */
   gakuenUsage(): Promise<UsageSummary>
   userMemory(target?: MemoryTarget): Promise<string[]>
@@ -315,6 +319,7 @@ export const IPC = {
   userMemory: 'tomo:user-memory',
   identities: 'tomo:identities',
   setIdentity: 'tomo:set-identity',
+  addPersonal: 'tomo:add-personal',
   gakuenUsage: 'tomo:gakuen-usage',
   saveMemory: 'tomo:save-memory',
   restartEngine: 'tomo:restart-engine',

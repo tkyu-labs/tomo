@@ -1,6 +1,7 @@
 // Questions from the engine: approvals (incl. tomo-privacy's one-time personal-data question) and clarify.
 import { useState } from 'react'
-import type { EngineRequest } from '@shared/ipc'
+import type { EngineRequest, PackSummary } from '@shared/ipc'
+import { personalSiteName, personalSiteNames } from '@shared/pack/types'
 import { yesNoChoices } from '@shared/clarify'
 import { unmask } from '@shared/privacy/masker'
 import { useCopy } from '../i18n'
@@ -8,7 +9,7 @@ import { Icon } from '../ui/Icon'
 
 const PRIVACY = '[tomo-privacy]'
 
-export function RequestDialog({ request, values, onDone }: { request: EngineRequest; values: Record<string, string>; onDone: () => void }) {
+export function RequestDialog({ request, values, pack, onDone }: { request: EngineRequest; values: Record<string, string>; pack?: PackSummary; onDone: () => void }) {
   const c = useCopy()
   const answer = async (result: unknown) => {
     await window.tomo.respond(request.id, result)
@@ -18,7 +19,9 @@ export function RequestDialog({ request, values, onDone }: { request: EngineRequ
   const description = String(request.params.description ?? '')
   const privacy = description.includes(PRIVACY)
   const consent = privacy ? parseConsent(description.replace(PRIVACY, '').trim()) : null
-  if (consent) return <ConsentDialog consent={consent} onAnswer={answer} />
+  if (consent) return <ConsentDialog consent={consent} pack={pack} onAnswer={answer} />
+  const add = privacy ? parsePrivateAdd(description.replace(PRIVACY, '').trim()) : null
+  if (add) return <PrivateAddDialog add={add} onAnswer={answer} />
   const text = unmask(description.replace(PRIVACY, '').trim(), values)
   const tool = String(request.params.tool_name ?? '')
   return (
@@ -55,6 +58,56 @@ export function RequestDialog({ request, values, onDone }: { request: EngineRequ
   )
 }
 
+type PrivateAddRequest = { kind: 'private-add'; label: string; why: string }
+
+function parsePrivateAdd(text: string): PrivateAddRequest | null {
+  try {
+    const v = JSON.parse(text) as Partial<PrivateAddRequest>
+    return v.kind === 'private-add' && v.label ? { kind: 'private-add', label: String(v.label), why: String(v.why ?? '') } : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The agent saw a personal detail that is not hidden yet and offers to save it. The student types the value here;
+ * it goes to the encrypted store only (the agent and the model never get it) and is hidden from the next question on.
+ */
+function PrivateAddDialog({ add, onAnswer }: { add: PrivateAddRequest; onAnswer: (r: unknown) => Promise<void> }) {
+  const c = useCopy()
+  const [value, setValue] = useState('')
+  const [isName, setIsName] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true)
+    try { await window.tomo.addPersonal(add.label, value, isName); await onAnswer({ choice: 'once' }) } finally { setBusy(false) }
+  }
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <div className="modal approval-modal" role="dialog" aria-modal="true" aria-labelledby="private-add-title" data-testid="approval-dialog" data-kind="private-add">
+        <div className="action-head">
+          <div className="action-icon"><Icon name="lock" size={18} /></div>
+          <div>
+            <span className="eyebrow">{c('Hide it from now on', '以后自动遮盖', '今後は自動で隠す')}</span>
+            <h3 id="private-add-title">{c(`Add your ${add.label}?`, `要添加你的${add.label}吗？`, `${add.label}を追加しますか？`)}</h3>
+          </div>
+        </div>
+        {add.why && <p className="modal-intro">{add.why}</p>}
+        <p className="modal-intro">{c('Type it here once. It stays encrypted on this computer, the AI never sees it, and Tomo hides it wherever it appears from your next question on.', '在这里输入一次即可。它加密保存在这台电脑上，AI 看不到它；从下一个问题开始，无论它出现在哪里，Tomo 都会替你遮盖。', 'ここに一度入力するだけです。このコンピューターに暗号化して保存され、AI には見えません。次の質問から、どこに出てきても Tomo が隠します。')}</p>
+        <input className="catalog-search-input" data-testid="private-add-value" value={value} autoFocus autoComplete="off" spellCheck={false} onChange={(e) => setValue(e.target.value)} />
+        <label className="private-add-name"><input type="checkbox" checked={isName} onChange={(e) => setIsName(e.target.checked)} /> {c("It is a person's name", '这是一个人的名字', '人の名前です')}</label>
+        <div className="modal-actions approval-actions">
+          <button className="secondary" data-testid="approval-deny" onClick={() => void onAnswer({ choice: 'deny' })}>{c('Not now', '暂不', '今はしない')}</button>
+          <button className="primary" data-testid="private-add-save" disabled={!value.trim() || busy} onClick={() => void save()}>
+            <Icon name="check" size={15} />
+            {c('Add', '添加', '追加')}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 type ConsentRequest = { kind: 'consent'; site: string }
 
 function parseConsent(text: string): ConsentRequest | null {
@@ -70,8 +123,13 @@ function parseConsent(text: string): ConsentRequest | null {
  * tomo-privacy asks once whether Tomo may read personal data (grades, …) on the school's portal, when the Hatch never
  * asked. The answer is remembered (Settings → Privacy changes it); there is no question per item.
  */
-function ConsentDialog({ consent, onAnswer }: { consent: ConsentRequest; onAnswer: (r: unknown) => Promise<void> }) {
+function ConsentDialog({ consent, pack, onAnswer }: { consent: ConsentRequest; pack?: PackSummary; onAnswer: (r: unknown) => Promise<void> }) {
   const c = useCopy()
+  // one answer covers every personal-data site of the pack (named here), not just the one being opened
+  const names = personalSiteNames(pack?.manifest)
+  const sites = names.length ? names : [personalSiteName(pack?.manifest, consent.site)]
+  const en = sites.join(', ')
+  const cjk = sites.join('、')
   return (
     <div className="modal-backdrop" role="presentation">
       <div className="modal approval-modal" role="alertdialog" aria-modal="true" aria-labelledby="consent-title" data-testid="approval-dialog" data-kind="consent">
@@ -79,13 +137,13 @@ function ConsentDialog({ consent, onAnswer }: { consent: ConsentRequest; onAnswe
           <div className="action-icon"><Icon name="lock" size={18} /></div>
           <div>
             <span className="eyebrow">{c('Personal data', '个人数据', '個人データ')}</span>
-            <h3 id="consent-title">{c('May Tomo read your grades and other records?', 'Tomo 可以读取你的成绩等记录吗？', '成績などの記録を Tomo が読んでもよいですか？')}</h3>
+            <h3 id="consent-title">{c('May Tomo read your personal information in your school\u2019s systems?', 'Tomo 可以读取你在学校系统里的个人信息吗？', '学校のシステムにあるあなたの個人情報を Tomo が読んでもよいですか？')}</h3>
           </div>
         </div>
         <p className="modal-intro">{c(
-          `To answer, Tomo reads them on ${consent.site} in the browser window you can see. Tomo asks only this once; you can change it in Settings → Privacy.`,
-          `为了回答你的问题，Tomo 会在你看得见的浏览器窗口里读取 ${consent.site} 上的内容。只问这一次，之后可以在设置 → 隐私里修改。`,
-          `回答のために、見えるブラウザで ${consent.site} の内容を読みます。確認はこの一度だけで、設定 → プライバシーでいつでも変更できます。`,
+          `Grades, timetable and other records in ${en}, when a question needs them. Tomo reads them in the browser window you can see, and every answer that used them says so. Tomo asks only this once; you can change it in Settings → Privacy.`,
+          `例如 ${cjk} 里的成绩、课表等记录，只在问题需要时读取。Tomo 在你看得见的浏览器窗口里读取，用到它们的回答都会注明。只问这一次，之后可以在设置 → 隐私里修改。`,
+          `${cjk} の成績や時間割などの記録を、質問に必要なときに読みます。見えるブラウザで読み、使った回答にはそのことを表示します。確認はこの一度だけで、設定 → プライバシーでいつでも変更できます。`,
         )}</p>
         <div className="action-note">
           <Icon name="shield" size={16} />

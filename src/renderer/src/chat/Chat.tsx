@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatEvent, PackSummary, ProviderId } from '@shared/ipc'
-import { pick } from '@shared/pack/types'
+import { personalSiteName, pick } from '@shared/pack/types'
 import { StreamUnmasker, unmask } from '@shared/privacy/masker'
 import { useCopy, useLocale } from '../i18n'
 import { Icon, isIconName } from '../ui/Icon'
@@ -171,12 +171,12 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
                 )}
                 {m.text ? <div className="answer-body" data-testid="answer-text"><Markdown text={m.text} /></div> : m.streaming && !m.cards?.length ? <p className="working-text">{c('Thinking…', '思考中…', '考えています…')}</p> : null}
                 {m.cards?.map((card, j) => <Card key={j} card={card} values={values} />)}
-                {m.personalSites?.length ? (
+                {m.personalSites?.length ? ((sites) => (
                   <p className="answer-fallback" data-testid="personal-used">
                     <Icon name="lock" size={12} />
-                    {c(`Used your records from ${m.personalSites.join(', ')}`, `用到了你在 ${m.personalSites.join('、')} 上的记录`, `${m.personalSites.join('、')} のあなたの記録を使いました`)}
+                    {c(`Used your records from ${sites.join(', ')}`, `用到了你在 ${sites.join('、')} 上的记录`, `${sites.join('、')} のあなたの記録を使いました`)}
                   </p>
-                ) : null}
+                ))([...new Set(m.personalSites.map((h) => personalSiteName(pack?.manifest, h)))]) : null}
                 {m.fallback && (
                   <p className="answer-fallback" data-testid="fallback-mark">
                     <Icon name="info" size={12} />

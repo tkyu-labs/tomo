@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { personalSiteNames } from '@shared/pack/types'
 import type { AppState, Prefs, UpdateStatus } from '@shared/ipc'
 import { useCopy, useLocale, type Locale } from '../i18n'
 import { ModelSettings } from './ModelSettings'
@@ -85,7 +86,7 @@ export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: 
           <h2>{c('Privacy & data', '隐私与数据', 'プライバシーとデータ')}</h2>
           {state.personalConsent && (
             <div className="setting-row" data-testid="personal-consent">
-              <div><strong>{c('Read my grades and records', '读取我的成绩和记录', '成績と記録の読み取り')}</strong><span>{c("On your school's portal, in the browser window you can see, when a question needs them. Names and student numbers stay placeholders.", '在需要时，于你看得见的浏览器窗口里读取学校门户上的内容。姓名和学号始终是占位符。', '質問に必要なときだけ、見えるブラウザで学校のポータルを読みます。氏名と学籍番号はプレースホルダーのままです。')}</span></div>
+              <div><strong>{c("Read my personal information in school systems", '读取我在学校系统里的个人信息', '学校のシステムにある個人情報の読み取り')}</strong><span>{c(`${personalSiteNames(state.pack?.manifest).join(', ')}: grades, timetable and other records, when a question needs them, in the browser window you can see. Names and student numbers stay placeholders.`, `${personalSiteNames(state.pack?.manifest).join('、')}：成绩、课表等记录，只在问题需要时于你看得见的浏览器窗口里读取。姓名和学号始终是占位符。`, `${personalSiteNames(state.pack?.manifest).join('、')}：成績や時間割などの記録を、質問に必要なときだけ見えるブラウザで読みます。氏名と学籍番号はプレースホルダーのままです。`)}</span></div>
               <select className="setting-value setting-select" data-testid="personal-consent-select" disabled={!!busy} value={state.personalConsent}
                 onChange={(e) => void run('consent', () => window.tomo.setPersonalConsent(e.target.value === 'granted'), c('Saved', '已保存', '保存しました'))}>
                 {state.personalConsent === 'ask' && <option value="ask">{c('Ask me the first time', '第一次需要时问我', '最初に必要なときに確認')}</option>}

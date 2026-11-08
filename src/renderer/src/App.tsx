@@ -191,7 +191,7 @@ export function App() {
             </div>
           </div>
         )}
-        {requests[0] && <RequestDialog request={requests[0]} values={values} onDone={() => setRequests((q) => q.slice(1))} />}
+        {requests[0] && <RequestDialog request={requests[0]} values={values} pack={state.pack} onDone={() => setRequests((q) => q.slice(1))} />}
       </ScaleRoot>
     </LocaleContext.Provider>
   )

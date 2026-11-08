@@ -117,3 +117,6 @@ html[data-platform="darwin"] .hatch-brand > * { -webkit-app-region: no-drag; }
 .municipality-results .hatch-chip-btn { box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: var(--chip-h); line-height: 1; }
 .municipality-results small { color: var(--text-muted); font-size: 11px; }
 .municipality-chosen { display: flex; align-items: center; gap: 8px; }
+.private-add-name { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-muted); }
+.identity-add { gap: 10px; }
+.identity-add .private-add-name { margin-top: 0; white-space: nowrap; }

@@ -57,6 +57,7 @@ const api: TomoApi = {
   userMemory: invoke(IPC.userMemory) as TomoApi['userMemory'],
   identities: invoke(IPC.identities) as TomoApi['identities'],
   setIdentity: invoke(IPC.setIdentity) as TomoApi['setIdentity'],
+  addPersonal: invoke(IPC.addPersonal) as TomoApi['addPersonal'],
   gakuenUsage: invoke(IPC.gakuenUsage) as TomoApi['gakuenUsage'],
   saveMemory: invoke(IPC.saveMemory) as TomoApi['saveMemory'],
   restartEngine: invoke(IPC.restartEngine) as TomoApi['restartEngine'],

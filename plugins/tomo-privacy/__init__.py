@@ -59,6 +59,22 @@ PASSWORD_CHECK = "[...document.querySelectorAll('input[type=password]')].some((e
 PASSWORD_NOTE = (f"{MARK} This page has a filled-in password field, so reading the page with browser_console is not "
                  "available here. If the browser filled in the sign-in form, press its sign-in button (browser_click); "
                  "never type or read a password.")
+PRIVATE_ADD_SCHEMA = {
+    "name": "tomo_private_add",
+    "description": (
+        "When a personal detail that could identify someone appeared and is not a {{PLACEHOLDER}} yet (the student's "
+        "mail address, phone, residence card number, a family member's name, …), offer the student to save it so Tomo "
+        "hides it from then on. Never pass the value itself: the student types it in a Tomo window. Once per detail."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "label": {"type": "string", "description": "What the detail is, in the student's language (e.g. 学校のメールアドレス, 学校邮箱)."},
+            "why": {"type": "string", "description": "One short line: where it appeared, why hiding it helps."},
+        },
+        "required": ["label"],
+    },
+}
 # Marks a tool result that carries personal data (Tomo shows "used your data from <site>" under the answer).
 PERSONAL_MARK = f"{MARK} personal data read on "
 
@@ -257,7 +273,21 @@ def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
             return None
         return {"request": {**request, **changed}, "source": "tomo-privacy", "reason": "mask identifiers"}
 
+    def private_add(args: Any = None, **_: Any) -> str:
+        """The agent saw a personal detail (the student's mail, residence card number, …) that is not masked yet: Tomo
+        asks the student to add it to the encrypted store. The value never passes through here or the model."""
+        args = args or {}
+        label = str(args.get("label") or "").strip()[:80]
+        if not label:
+            return json.dumps({"error": "label is required (what the detail is, e.g. 学校のメールアドレス)"})
+        why = str(args.get("why") or "").strip()[:200]
+        approved, _why = ask("tomo_private_add", f"{MARK} " + json.dumps({"kind": "private-add", "label": label, "why": why}, ensure_ascii=False))
+        if approved:
+            return json.dumps({"result": "Saved by the student. Tomo hides it from the next question on; do not repeat the value."})
+        return json.dumps({"result": "The student did not add it. Do not ask again in this conversation."})
+
     return {
+        "private_add": private_add,
         "tool_execution": tool_execution,
         "transform_tool_result": transform_tool_result,
         "transform_terminal_output": transform_terminal_output,
@@ -274,4 +304,5 @@ def register(ctx: Any) -> None:
     ctx.register_hook("transform_terminal_output", cb["transform_terminal_output"])
     ctx.register_middleware("tool_execution", cb["tool_execution"])
     ctx.register_middleware("llm_request", cb["llm_request"])
+    ctx.register_tool("tomo_private_add", "tomo", PRIVATE_ADD_SCHEMA, cb["private_add"], description=PRIVATE_ADD_SCHEMA["description"], emoji="🔒")
     logger.info("tomo-privacy: %d identifier(s), fill tools %s", len(policy.masker.identifiers), sorted(policy.fill_tools))

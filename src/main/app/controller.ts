@@ -23,6 +23,7 @@ import { listModels, setModel, setReasoning } from '../setup/model'
 import { personalConsent, privatePayload, refreshProfile, writeAnswerMode, writeConfig, writeProfile } from '../setup/profile'
 import { PROVIDER_KEY_ENV, providerConfig } from '../setup/providers'
 import { agentBrowserDir, installAgentBrowser } from '../engine/agent-browser'
+import { HERMES_PIN } from '../engine/pin'
 import { SettingsFile, type Settings } from './settings'
 import { withRetry } from '../net/sources'
 import { UsageMeter, type UsageSummary } from './usage'
@@ -31,7 +32,8 @@ import type { EngineInstaller } from '../engine/installer'
 import { ChatGptLogin, type LoginEvent } from './chatgpt-login'
 import { listProviderModels } from './provider-check'
 
-export const HERMES_VERSION = '0.21.7'
+/** The pinned engine's version, shown in Settings (from the pin, so it never goes stale). */
+export const HERMES_VERSION = HERMES_PIN.tag.replace(/^v/, '')
 
 export interface ControllerOptions {
   paths: TomoPaths

@@ -82,6 +82,12 @@ export function Setup({ state, refresh, onDone }: { state: AppState; refresh: ()
   const fetchPacks = () => window.tomo.listPacks().then((r) => { setPacks(r.packs); setPacksState(r.offline && !r.packs.length ? 'offline' : 'ready') }, () => setPacksState('offline'))
   const retryPacks = () => { setPacksState('loading'); void fetchPacks() }
   useEffect(() => { void fetchPacks() }, []) // once, on mount
+  // still offline: keep trying in the background every 10 s, so the list appears by itself when the network is back
+  useEffect(() => {
+    if (packsState !== 'offline') return
+    const timer = setInterval(() => void fetchPacks(), 10_000)
+    return () => clearInterval(timer)
+  }, [packsState])
   useEffect(() => window.tomo.onSetupTask((u) => setTasks((t) => ({ ...t, [u.task]: { state: u.state, detail: u.detail } }))), [])
   useEffect(() => { if (step === STEP.browser && !browsers) void window.tomo.findBrowsers().then(setBrowsers) }, [step, browsers])
 

@@ -9,7 +9,7 @@
 // pin, the extras or the tool list change; then Tomo's migration step installs the new engine next to the old one,
 // switches to it, and only deletes the old one once the new one has started (rollback() otherwise). Installs from
 // before versioned folders (hermes-src and venv directly in <data>/engine) are read as the previous engine.
-import { fetchFirst, sources } from '../net/sources'
+import { fetchFirst, sources, withRetry } from '../net/sources'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -246,7 +246,8 @@ export class EngineInstaller {
     let lastError: unknown
     for (const url of sources(`hermes/${this.pin.commit}.tar.gz`, this.pin.archiveUrl)) {
       try {
-        await this.downloadVerified(url, archive, report)
+        // a dropped connection is tried again; a file that fails the pinned check goes to the next source at once
+        await withRetry(() => this.downloadVerified(url, archive, report), { retryable: (e) => !/failed its check/.test(String(e)) })
         lastError = undefined
         break
       } catch (e) {

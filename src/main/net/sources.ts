@@ -38,3 +38,20 @@ export async function fetchFirst(urls: string[], init: RequestInit = {}, fetchFn
   }
   throw last instanceof Error ? last : new Error(String(last))
 }
+
+/**
+ * Runs `fn` again after a short wait when it fails (a flaky network or server should not reach the student as an
+ * error): by default three tries, 1 s and 3 s apart. `retryable` decides which failures are worth another try
+ * (a wrong key or a failed check is not).
+ */
+export async function withRetry<T>(fn: () => Promise<T>, opts: { delays?: number[]; retryable?: (e: unknown) => boolean } = {}): Promise<T> {
+  const delays = opts.delays ?? [1000, 3000]
+  for (let i = 0; ; i++) {
+    try {
+      return await fn()
+    } catch (e) {
+      if (i >= delays.length || (opts.retryable && !opts.retryable(e))) throw e
+      await new Promise((r) => setTimeout(r, delays[i]))
+    }
+  }
+}

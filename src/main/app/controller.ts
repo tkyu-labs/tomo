@@ -24,6 +24,7 @@ import { listModels, setModel, setReasoning } from '../setup/model'
 import { personalConsent, privatePayload, refreshProfile, writeAnswerMode, writeConfig, writeProfile } from '../setup/profile'
 import { PROVIDER_KEY_ENV, providerConfig } from '../setup/providers'
 import { SettingsFile, type Settings } from './settings'
+import { withRetry } from '../net/sources'
 import { UsageMeter, type UsageSummary } from './usage'
 import { StudyLog } from './study-log'
 import type { EngineInstaller } from '../engine/installer'
@@ -191,14 +192,14 @@ export class AppController {
   /**
    * The packs a student can choose: what tomo-packs main has now, always from the network (Tomo, in development too,
    * never reads packs from a local folder, so a new school needs no Tomo update). `offline`: main could not be read (no
-   * network, or nothing after 15 s); the student can try again or continue without a pack.
+   * network after the retries, or nothing after 40 s); the student can try again or continue without a pack.
    */
   async listPacks(): Promise<PackList> {
     const packs: LoadedPack[] = []
     let offline = false
     try {
       if (!this.opts.remotePacks) throw new Error('no pack source')
-      const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 15_000).unref?.())
+      const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 40_000).unref?.())
       const dir = await Promise.race([this.opts.remotePacks(), timeout])
       for (const d of readdirSync(dir, { withFileTypes: true })) {
         if (!d.isDirectory() || !existsSync(join(dir, d.name, 'pack.yaml'))) continue
@@ -220,7 +221,13 @@ export class AppController {
 
   async listProviderModels(choice: ProviderChoice, key: string) {
     const sel = choice.id === 'gakuen' ? { ...choice, baseUrl: this.gakuenUrl() } : choice
-    const res = await listProviderModels(sel, key)
+    // a provider that cannot be reached is tried again (a passing network hiccup); a clear answer (wrong key, no
+    // balance, no models) is reported at once
+    const res = await withRetry(async () => {
+      const r = await listProviderModels(sel, key)
+      if (r.error === 'unreachable') throw Object.assign(new Error('unreachable'), { result: r })
+      return r
+    }).catch((e: { result?: Awaited<ReturnType<typeof listProviderModels>> }) => e.result ?? { ok: false, error: 'unreachable' as const })
     // GakuenAI: OpenAI models only, and only those with an OpenRouter price (the spend estimate needs it)
     if (choice.id === 'gakuen' && res.ok && res.models) {
       const priced = (await Promise.all(res.models.map(async (m) => ((await this.usage.price(m)) ? m : null)))).filter((m): m is string => !!m)

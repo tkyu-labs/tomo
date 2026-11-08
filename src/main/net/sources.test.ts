@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fetchFirst, mirrorBase, sources } from './sources'
+import { fetchFirst, mirrorBase, sources, withRetry } from './sources'
 
 describe('download sources: mirror first, GitHub second', () => {
   it('builds mirror + GitHub URLs; TOMO_MIRROR_URL overrides or (empty) skips the mirror', () => {
@@ -20,5 +20,19 @@ describe('download sources: mirror first, GitHub second', () => {
     expect(await (await fetchFirst(['https://missing.example/a', 'https://down.example/a', 'https://slow.example/a', 'https://good.example/a'], {}, fake, 50)).text()).toBe('ok')
     expect(seen.length).toBe(4)
     await expect(fetchFirst(['https://missing.example/a', 'https://down.example/a'], {}, fake, 50)).rejects.toThrow(/fetch failed/)
+  })
+})
+
+describe('withRetry', () => {
+  it('tries again after a failure, gives up after the last delay, and skips what is not worth retrying', async () => {
+    let n = 0
+    expect(await withRetry(async () => { if (++n < 3) throw new Error('flaky'); return 'ok' }, { delays: [0, 0] })).toBe('ok')
+    expect(n).toBe(3)
+    n = 0
+    await expect(withRetry(async () => { n++; throw new Error('down') }, { delays: [0, 0] })).rejects.toThrow('down')
+    expect(n).toBe(3)
+    n = 0
+    await expect(withRetry(async () => { n++; throw new Error('failed its check') }, { delays: [0, 0], retryable: (e) => !/check/.test(String(e)) })).rejects.toThrow('check')
+    expect(n).toBe(1)
   })
 })

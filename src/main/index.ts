@@ -12,6 +12,7 @@ import { installChrome } from './app/chrome-install'
 import { devRuntime } from './hermes/runtime'
 import { EngineInstaller } from './engine/installer'
 import { GAKUEN_URL } from './setup/providers'
+import { withRetry } from './net/sources'
 import { fetchCatalogPacks } from './pack/remote'
 import { portableRoot, tomoDataDir, tomoPaths } from './paths'
 import { PortableKey } from './secrets/portable'
@@ -63,7 +64,7 @@ const controller = new AppController({
     decrypt: (data) => safeStorage.decryptString(data),
   },
   // the first-run choice lists what tomo-packs main has now (Tomo's mirror first, GitHub second)
-  remotePacks: () => fetchCatalogPacks(paths.data, app.getVersion()),
+  remotePacks: () => withRetry(() => fetchCatalogPacks(paths.data, app.getVersion())),
   pluginsDir: isDev ? join(appRoot, 'plugins') : join(process.resourcesPath, 'plugins'),
   helpersDir: isDev ? join(appRoot, 'engine-helpers') : join(process.resourcesPath, 'engine-helpers'),
   runtimeDir: !installEngine && existsSync(join(appRoot, '.dev', 'home', 'tools')) ? join(appRoot, '.dev', 'home', 'tools') : undefined,

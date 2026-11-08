@@ -224,7 +224,8 @@ function QuestionField({
       {q.options?.some((o) => o.examples?.length) && (
         <span className="hatch-note examples" lang="ja">{hint ? `${t(ui.example)}${hint.join("、")}` : "\u00a0"}</span>
       )}
-      {invalid && <span className="hatch-note error">{t(ui.invalid)} {pick(q.placeholder, lang) || q.validate}</span>}
+      {/* a question with a format keeps the line for its warning, so typing never moves the page */}
+      {q.validate && <span className="hatch-note error" style={{ visibility: invalid ? 'visible' : 'hidden' }}>{t(ui.invalid)} {pick(q.placeholder, lang) || q.validate}</span>}
       {prefilled && <span className="hatch-note ok">✓ {t(ui.prefilled)}</span>}
     </div>
   )

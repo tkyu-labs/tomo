@@ -83,6 +83,8 @@ npm run test:e2e                 # builds, then drives the real app (smoke, wind
   real model are opt-in (`test/real/`, environment flags) and never run in CI by default.
 - New UI follows the existing design language (system fonts, calm controls, Font Awesome Free solid icons via
   `src/renderer/src/ui/Icon.tsx`); keep `data-testid` on anything a test reads.
+- Nothing may jump while the student types or hovers: a note, warning or result list that comes and goes with input
+  keeps its space (fixed height, `visibility: hidden` when empty; long lists scroll inside).
 - Windows and macOS both matter: paths via `node:path`, no shell-specific commands in the app, test on both when
   you touch processes, the browser, the tray or files.
 

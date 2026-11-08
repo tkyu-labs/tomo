@@ -149,8 +149,9 @@ function MemorySection({ title, target, entries, values, onSave }: {
             <>
               <div className="memory-edit-box">
                 <textarea className="catalog-search-input memory-edit" data-testid="memory-edit" value={draft} autoFocus onChange={(ev) => setDraft(ev.target.value)} />
-                {tokens.lost(e, draft).length > 0 && (
-                  <p className="hatch-note" data-testid="memory-token-lost">{c('To change your name or student number, use "Name and student number" above, so Tomo keeps hiding it.', '要修改姓名或学号，请在上方的"姓名与学号"里修改，这样 Tomo 才能继续替你遮盖。', '氏名や学籍番号を変えるときは、上の「氏名と学籍番号」で変更してください。Tomo が引き続き隠せるようにするためです。')}</p>
+                {/* the line is always there (hidden when not needed): typing never moves the row */}
+                {(
+                  <p className="hatch-note" data-testid={tokens.lost(e, draft).length > 0 ? 'memory-token-lost' : undefined} style={{ visibility: tokens.lost(e, draft).length > 0 ? 'visible' : 'hidden' }}>{c('To change your name or student number, use "Name and student number" above, so Tomo keeps hiding it.', '要修改姓名或学号，请在上方的"姓名与学号"里修改，这样 Tomo 才能继续替你遮盖。', '氏名や学籍番号を変えるときは、上の「氏名と学籍番号」で変更してください。Tomo が引き続き隠せるようにするためです。')}</p>
                 )}
               </div>
               <div className="row-actions">

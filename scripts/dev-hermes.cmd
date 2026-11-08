@@ -5,22 +5,10 @@ setlocal EnableExtensions
 call "%~dp0dev-env.cmd"
 for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%~dp0hermes-pin.env") do set "%%A=%%B"
 where uv >nul 2>&1 || (echo uv is required: https://docs.astral.sh/uv/ & exit /b 1)
-where git >nul 2>&1 || (echo git is required: https://git-scm.com/download/win & exit /b 1)
 for %%D in ("%TOMO_DEV_DIR%" "%HERMES_HOME%" "%HERMES_RUNTIME_DIR%" "%HERMES_GATEWAY_LOCK_DIR%") do if not exist "%%~D" mkdir "%%~D"
 
-if not exist "%HERMES_SRC%\.git" (
-  git init -q "%HERMES_SRC%" || exit /b 1
-  git -C "%HERMES_SRC%" remote add origin "%HERMES_REPO%" || exit /b 1
-)
-set "CURRENT="
-for /f %%H in ('git -C "%HERMES_SRC%" rev-parse HEAD 2^>nul') do set "CURRENT=%%H"
-if not "%CURRENT%"=="%HERMES_COMMIT%" (
-  git -C "%HERMES_SRC%" fetch -q --depth 1 origin %HERMES_COMMIT% || exit /b 1
-  git -C "%HERMES_SRC%" checkout -q --detach FETCH_HEAD || exit /b 1
-)
-set "CURRENT="
-for /f %%H in ('git -C "%HERMES_SRC%" rev-parse HEAD') do set "CURRENT=%%H"
-if not "%CURRENT%"=="%HERMES_COMMIT%" (echo Hermes is not at the pinned commit & exit /b 1)
+rem the pinned source archive, from Tomo's mirror first (GitHub second), checked against HERMES_ARCHIVE_SHA256
+node "%~dp0fetch-hermes-src.mjs" "%HERMES_SRC%" || exit /b 1
 
 rem Minimal development config until Tomo writes its own: no update checks, no remote catalog, no free tier.
 if not exist "%HERMES_HOME%\config.yaml" (

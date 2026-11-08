@@ -40,7 +40,7 @@ scripts\dev.cmd                 &rem the .dev\ environment, then npm run dev
 ```
 
 `call scripts\dev-env.cmd` sets the environment in the current cmd window (like `source scripts/dev-env.sh`).
-`dev-hermes` also installs the browser tool (agent-browser, without Hermes' Chromium) once.
+`dev-hermes` takes the pinned source archive from Tomo's mirror first (GitHub second; SHA-256 checked, like the app) and also installs the browser tool (agent-browser, without Hermes' Chromium) once. `npm run dev` / `dev:indev` run it by themselves when the pin changed.
 
 Downloads go to Tomo's mirror first (`https://tomo.gakuen.ac/downloads`: app updates, the Hermes archive, tomo-packs
 `main`; the same files as on GitHub) and to GitHub when the mirror is unreachable or lacks a file

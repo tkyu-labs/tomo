@@ -10,8 +10,11 @@ const root = resolve(import.meta.dirname, '..')
 const pin = Object.fromEntries(readFileSync(join(root, 'scripts/hermes-pin.env'), 'utf8').split(/\r?\n/).filter((l) => /^[A-Z0-9_]+=/.test(l)).map((l) => l.split('=')))
 const win = process.platform === 'win32'
 const dev = join(root, '.dev')
+// .tomo-pin from scripts/fetch-hermes-src.mjs; older setups are git checkouts
 let head = ''
-try { head = execFileSync('git', ['-C', join(dev, 'hermes-src'), 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { /* not set up yet */ }
+const marker = join(dev, 'hermes-src', '.tomo-pin')
+if (existsSync(marker)) head = readFileSync(marker, 'utf8').trim()
+else try { head = execFileSync('git', ['-C', join(dev, 'hermes-src'), 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { /* not set up yet */ }
 const missing = [
   head !== pin.HERMES_COMMIT && `Hermes ${pin.HERMES_TAG} (.dev has ${head ? head.slice(0, 8) : 'none'})`,
   !existsSync(join(dev, 'hermes-venv', win ? 'Scripts/python.exe' : 'bin/python')) && 'its Python environment',

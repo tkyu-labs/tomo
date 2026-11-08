@@ -12,15 +12,8 @@ source "$here/dev-env.sh"
 command -v uv >/dev/null || { echo "uv is required (https://docs.astral.sh/uv/)" >&2; exit 1; }
 mkdir -p "$TOMO_DEV_DIR" "$HERMES_HOME" "$HERMES_RUNTIME_DIR" "$HERMES_GATEWAY_LOCK_DIR"
 
-if [ ! -d "$HERMES_SRC/.git" ]; then
-  git init -q "$HERMES_SRC"
-  git -C "$HERMES_SRC" remote add origin "$HERMES_REPO"
-fi
-if [ "$(git -C "$HERMES_SRC" rev-parse HEAD 2>/dev/null || true)" != "$HERMES_COMMIT" ]; then
-  git -C "$HERMES_SRC" fetch -q --depth 1 origin "$HERMES_COMMIT"
-  git -C "$HERMES_SRC" checkout -q --detach FETCH_HEAD
-fi
-test "$(git -C "$HERMES_SRC" rev-parse HEAD)" = "$HERMES_COMMIT"
+# the pinned source archive, from Tomo's mirror first (GitHub second), checked against HERMES_ARCHIVE_SHA256
+node "$here/fetch-hermes-src.mjs" "$HERMES_SRC"
 
 # Minimal development config until Tomo writes its own (M4): no update checks, no remote catalog, no free tier.
 if [ ! -f "$HERMES_HOME/config.yaml" ]; then

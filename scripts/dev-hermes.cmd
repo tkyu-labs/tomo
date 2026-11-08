@@ -31,7 +31,7 @@ uv sync --frozen --python %HERMES_PYTHON% --no-dev --extra ddgs || (popd & exit 
 set "PY=%HERMES_VENV%\Scripts\python.exe"
 "%PY%" -c "import tui_gateway.entry" || (popd & exit /b 1)
 rem The browser runtime (agent-browser) in the development tools folder, without Hermes' own Chromium; once.
-"echo Browser runtime (agent-browser)...
+echo Browser runtime (agent-browser).
 node "%~dp0fetch-agent-browser.mjs" "%HERMES_RUNTIME_DIR%" || echo agent-browser could not be installed; browser features stay off
 popd
 

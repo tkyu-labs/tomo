@@ -4,8 +4,8 @@
 //   <data>/engine/<commit12>/venv         Python environment with Hermes' locked dependencies (uv sync --frozen)
 //   <data>/engine/python                  the Python that uv downloads (python-build-standalone), shared
 //   <data>/engine/installed.json          marker: the engine in use (commit, extras, pm tools) and the previous one
-// Then the browser runtime (agent-browser) and, on Windows, Git for Windows (for the terminal tool) come from Hermes'
-// own package manager (into HERMES_HOME/tools, shared by every engine). An app update reuses the engine unless the
+// Then the browser runtime (agent-browser, installed by Tomo itself: ./agent-browser.ts) and, on Windows, Git for
+// Windows (for the terminal tool, from Hermes' own package manager) go into HERMES_HOME/tools, shared by every engine. An app update reuses the engine unless the
 // pin, the extras or the tool list change; then Tomo's migration step installs the new engine next to the old one,
 // switches to it, and only deletes the old one once the new one has started (rollback() otherwise). Installs from
 // before versioned folders (hermes-src and venv directly in <data>/engine) are read as the previous engine.
@@ -18,6 +18,8 @@ import { pipeline } from 'node:stream/promises'
 import { Readable, Transform } from 'node:stream'
 import { buildHermesEnv } from '../hermes/env'
 import type { HermesRuntime } from '../hermes/process'
+import { findBrowsers } from '../app/browsers'
+import { installAgentBrowser, removeUnusedChromium } from './agent-browser'
 import { HERMES_PIN, type HermesPin } from './pin'
 
 export type EngineStage = 'download' | 'unpack' | 'install' | 'browser' | 'done' | 'error'
@@ -36,8 +38,11 @@ export interface EngineInstallerOptions {
 
 /** Optional Hermes extras Tomo needs (pyproject.toml, locked in uv.lock): ddgs = DuckDuckGo web search, no key. */
 export const ENGINE_EXTRAS = ['ddgs']
-/** Tools from Hermes' package manager Tomo needs (adding one here makes the next start run the migration). */
-export const enginePmPackages = (platform: NodeJS.Platform) => ['agent-browser', ...(platform === 'win32' ? ['git'] : [])]
+/**
+ * Tools the engine needs (a change here makes the next start run the migration): agent-browser at the pinned version
+ * (Tomo installs it, without Hermes' Chromium) and, on Windows, Git from Hermes' package manager.
+ */
+export const enginePmPackages = (platform: NodeJS.Platform, pin: HermesPin = HERMES_PIN) => [`agent-browser@${pin.agentBrowser.version}`, ...(platform === 'win32' ? ['git'] : [])]
 
 interface EngineMarker {
   commit?: string
@@ -93,7 +98,7 @@ export class EngineInstaller {
   /** The pinned engine is installed and complete, with the extras and tools this Tomo needs. */
   installed(): boolean {
     const m = this.marker()
-    return !!m && m.commit === this.pin.commit && sameSet(m.extras ?? [], ENGINE_EXTRAS) && sameSet(m.pm ?? enginePmPackages(this.platform), enginePmPackages(this.platform))
+    return !!m && m.commit === this.pin.commit && sameSet(m.extras ?? [], ENGINE_EXTRAS) && sameSet(m.pm ?? enginePmPackages(this.platform, this.pin), enginePmPackages(this.platform, this.pin))
       && existsSync(this.runtime().python)
   }
 
@@ -196,9 +201,17 @@ export class EngineInstaller {
     const rt = this.runtimeIn(folder)
     if (!existsSync(rt.python)) throw new Error('Hermes was installed but its Python is missing')
 
-    // 4. tools from Hermes' package manager: browser runtime and, on Windows, Git Bash for the terminal tool (90–100 %)
+    // 4. tools: the browser runtime and, on Windows, Git Bash for the terminal tool (90–100 %)
     report({ stage: 'browser', percent: 90 })
-    for (const pkg of enginePmPackages(this.platform)) {
+    const tools = join(this.opts.hermesHome, 'tools')
+    for (const pkg of enginePmPackages(this.platform, this.pin)) {
+      if (pkg.startsWith('agent-browser@')) {
+        // without it Tomo still works (only web tasks are off); a later start tries again
+        await installAgentBrowser({ toolsDir: tools, platform: this.platform, pin: this.pin, fetchFn: this.opts.fetchFn }).catch(() => undefined)
+        // the Chromium an older engine install brought along is never used while Tomo has the student's browser
+        if (findBrowsers(this.platform, this.opts.baseEnv.HOME ?? '', this.opts.baseEnv).length) removeUnusedChromium(tools)
+        continue
+      }
       await run(rt.python, ['-m', 'hermes_cli.main', 'pm', 'install', pkg], { cwd: src, env: this.env(folder) }).catch(() => undefined)
     }
 

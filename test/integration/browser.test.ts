@@ -4,14 +4,15 @@
 // - tomo-privacy fills {{STUDENT_NUMBER}} into a page only on an allowed origin and after approval, and the model
 //   only ever sees the placeholder; another origin is refused;
 // - the campussquare skill's browser_console extraction works on a portal-like fixture page.
-// Runs only where Chrome and the dev agent-browser exist (scripts/dev-hermes.sh + `hermes pm install agent-browser`).
+// Runs only where Chrome and the dev agent-browser exist (scripts/dev-hermes.sh; Tomo's own install, no Hermes Chromium).
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parse, stringify } from 'yaml'
 import { findBrowsers } from '../../src/main/app/browsers'
+import { agentBrowserBinary, agentBrowserDir } from '../../src/main/engine/agent-browser'
 import { HermesClient } from '../../src/main/hermes/client'
 import { buildHermesEnv } from '../../src/main/hermes/env'
 import { HermesProcess } from '../../src/main/hermes/process'
@@ -28,7 +29,7 @@ import { removeDir } from '../helpers/remove-dir.mjs'
 
 const devTools = join(repoRoot, '.dev', 'home', 'tools')
 const chrome = findBrowsers(process.platform, process.env.HOME ?? '', process.env)[0]
-const ready = !!chrome && existsSync(devTools) && readdirSync(devTools).some((n) => n.startsWith('agent-browser'))
+const ready = !!chrome && existsSync(agentBrowserBinary(devTools))
 const extractMd = join(repoRoot, 'tomo-packs/packs/shonan-it/skills/campussquare/references/extract.md')
 
 type Req = { raw: string; body: { messages: { role: string; content: unknown }[] } }
@@ -49,6 +50,7 @@ async function start() {
     // localhost (= portal.altBase) plays the school's personal-data site
     privatePayload: JSON.stringify({ identifiers, fill: { tools: ['browser_type'], origins: ['127.0.0.1'] }, personal: { origins: ['localhost'], consent: 'ask' } }),
     browser: { executablePath: chrome!.path, profileDir: join(dir, 'browser-profile') },
+    pathPrefix: [agentBrowserDir(devTools)], // Hermes finds Tomo's agent-browser on PATH
   })
   hermes = new HermesProcess({ runtime: devRuntime(repoRoot), env, onServerRequest: async (m, p) => {
     if (m === 'approval') { approvals.push(p as Record<string, unknown>); return { choice: approve ? 'once' : 'deny' } }

@@ -41,8 +41,8 @@ pushd "%HERMES_SRC%"
 uv sync --frozen --python %HERMES_PYTHON% --no-dev --extra ddgs -q || (popd & exit /b 1)
 set "PY=%HERMES_VENV%\Scripts\python.exe"
 "%PY%" -c "import tui_gateway.entry" || (popd & exit /b 1)
-rem The browser tool Tomo uses (agent-browser), in the development tools folder; once.
-dir /b "%HERMES_RUNTIME_DIR%" 2>nul | findstr /b "agent-browser" >nul || ("%PY%" -m hermes_cli.main pm install agent-browser || echo agent-browser could not be installed; browser features stay off)
+rem The browser runtime (agent-browser) in the development tools folder, without Hermes' own Chromium; once.
+node "%~dp0fetch-agent-browser.mjs" "%HERMES_RUNTIME_DIR%" || echo agent-browser could not be installed; browser features stay off
 popd
 
 rem Separate small environment for the Tomo plugin unit tests (pytest), same Python.

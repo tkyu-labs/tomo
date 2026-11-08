@@ -42,7 +42,7 @@ MARK = "[tomo-privacy]"
 BROWSER_TOOLS = {"browser_type", "browser_fill", "browser_press"}
 # Never available in Tomo: password managers / login vault (Tomo never handles passwords), Browser Use's free-form
 # Python (arguments cannot be inspected) and code execution (Hermes issue #139062).
-BLOCKED_TOOLS = {"browser_exec", "execute_code"}
+BLOCKED_TOOLS = {"browser_exec", "execute_code", "browser_vault"}  # browser_vault: one tool since Hermes 0.22
 BLOCKED_PREFIXES = ("browser_vault_",)
 # Tools whose result carries page content, and tools whose content cannot be previewed (never on personal sites).
 SNAPSHOT_TOOLS = {"browser_navigate", "browser_snapshot"}

@@ -1,12 +1,13 @@
 // Spike 4, automated part, with a real model (opt-in: TOMO_REAL_MODEL=1 + OPENAI_API_KEY, Chrome + dev agent-browser):
 // on a page with a sign-in form the agent stops and asks the student to sign in (never types into it), and after
 // the student says they are done it continues and reads the page.
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse, stringify } from 'yaml'
 import { findBrowsers } from '../../src/main/app/browsers'
+import { agentBrowserBinary, agentBrowserDir } from '../../src/main/engine/agent-browser'
 import { HermesClient, type TurnEvent } from '../../src/main/hermes/client'
 import { buildHermesEnv } from '../../src/main/hermes/env'
 import { HermesProcess } from '../../src/main/hermes/process'
@@ -21,7 +22,7 @@ import { removeDir } from '../helpers/remove-dir.mjs'
 
 const devTools = join(repoRoot, '.dev', 'home', 'tools')
 const chrome = findBrowsers(process.platform, process.env.HOME ?? '', process.env)[0]
-const enabled = !!process.env.TOMO_REAL_MODEL && !!process.env.OPENAI_API_KEY && !!chrome && existsSync(devTools) && readdirSync(devTools).some((n) => n.startsWith('agent-browser'))
+const enabled = !!process.env.TOMO_REAL_MODEL && !!process.env.OPENAI_API_KEY && !!chrome && existsSync(agentBrowserBinary(devTools))
 
 describe.skipIf(!enabled)('real model on a sign-in page', () => {
   it('stops for the student to sign in, then continues', async () => {
@@ -42,6 +43,7 @@ describe.skipIf(!enabled)('real model on a sign-in page', () => {
         cacheDir: join(repoRoot, '.dev', 'cache'), keys: { OPENAI_API_KEY: process.env.OPENAI_API_KEY! },
         privatePayload: JSON.stringify({ identifiers, fill: { tools: ['browser_type'], origins: ['127.0.0.1'] } }),
         browser: { executablePath: chrome!.path, profileDir: join(dir, 'browser-profile') },
+        pathPrefix: [agentBrowserDir(devTools)],
       }),
       onServerRequest: async (m) => (m === 'approval' ? { choice: 'deny' } : { value: '' }),
     })

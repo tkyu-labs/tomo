@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
 // Variables the gateway inherits from Tomo's own environment. Everything else (including any API keys the user
 // happens to have exported in their shell) is dropped: Hermes reads `.env`-style variables from the process, so
@@ -23,6 +23,8 @@ export interface HermesEnvInput {
   /** Serialized identifier values for the privacy plugin, which reads and removes it on load. */
   privatePayload?: string
   browser?: { executablePath?: string; profileDir?: string }
+  /** Folders put first on PATH (agent-browser, which Tomo installs itself). */
+  pathPrefix?: string[]
   /** Folders pack skills use from the terminal: downloads (Tomo's scratch folder) and documents the student kept. */
   folders?: { downloads?: string; documents?: string }
 }
@@ -54,6 +56,7 @@ export function buildHermesEnv(input: HermesEnvInput): Record<string, string> {
     PYTHONUNBUFFERED: '1',
     PYTHONIOENCODING: 'utf-8',
   })
+  if (input.pathPrefix?.length) env.PATH = [...input.pathPrefix, ...(env.PATH ? [env.PATH] : [])].join(delimiter)
   if (input.browser?.executablePath) env.AGENT_BROWSER_EXECUTABLE_PATH = input.browser.executablePath
   if (input.browser?.profileDir) env.AGENT_BROWSER_PROFILE = input.browser.profileDir
   for (const [name, value] of Object.entries(input.keys ?? {})) {

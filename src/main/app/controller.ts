@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type {
@@ -23,6 +22,7 @@ import { evacuateDotenv } from '../setup/home'
 import { listModels, setModel, setReasoning } from '../setup/model'
 import { personalConsent, privatePayload, refreshProfile, writeAnswerMode, writeConfig, writeProfile } from '../setup/profile'
 import { PROVIDER_KEY_ENV, providerConfig } from '../setup/providers'
+import { agentBrowserDir, installAgentBrowser } from '../engine/agent-browser'
 import { SettingsFile, type Settings } from './settings'
 import { withRetry } from '../net/sources'
 import { UsageMeter, type UsageSummary } from './usage'
@@ -555,19 +555,14 @@ export class AppController {
     return this.opts.runtimeDir ?? join(this.opts.paths.hermesHome, 'tools')
   }
 
-  /** agent-browser lives in Hermes' tool runtime; install it with Hermes' own package manager when missing. */
+  /** agent-browser lives in Hermes' tool runtime; Tomo installs it itself (./engine/agent-browser.ts) when missing. */
   async ensureBrowserRuntime(): Promise<boolean> {
-    const dir = this.runtimeDir()
-    const has = () => existsSync(dir) && readdirSync(dir).some((n) => n.startsWith('agent-browser-'))
-    if (has()) return true
-    const env = buildHermesEnv({ base: this.opts.baseEnv, hermesHome: this.opts.paths.hermesHome, runtimeDir: dir, cacheDir: join(this.opts.paths.data, 'cache') })
-    mkdirSync(this.opts.paths.hermesHome, { recursive: true })
-    await new Promise<void>((resolve) => {
-      const child = spawn(this.runtime().python, ['-m', 'hermes_cli.main', 'pm', 'install', 'agent-browser'], { cwd: this.runtime().root, env, stdio: 'ignore', windowsHide: true })
-      child.on('exit', () => resolve())
-      child.on('error', () => resolve())
-    })
-    return has() // without it Tomo still works; only web tasks are off
+    try {
+      await installAgentBrowser({ toolsDir: this.runtimeDir() })
+      return true
+    } catch {
+      return false // without it Tomo still works; only web tasks are off
+    }
   }
 
   async startEngine(restart = false): Promise<void> {
@@ -587,6 +582,7 @@ export class AppController {
       keys: secrets.keys,
       privatePayload: privatePayload(secrets.identifiers, pack, this.settings.read().answers, this.settings.read().personalConsent),
       browser: { executablePath: browsers[0]?.path, profileDir: this.opts.paths.browserProfile },
+      pathPrefix: [agentBrowserDir(this.runtimeDir())],
       folders: { downloads: join(this.opts.paths.data, 'downloads'), documents: this.opts.documentsDir ?? join(this.opts.paths.data, 'documents') },
     })
     if (this.hermes && restart) await this.hermes.stopAndWait()

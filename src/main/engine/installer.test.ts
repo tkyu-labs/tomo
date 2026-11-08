@@ -18,6 +18,8 @@ describe('engine installer', () => {
     expect(HERMES_PIN.python).toBe(env.HERMES_PYTHON)
     expect(HERMES_PIN.archiveSha256).toBe(env.HERMES_ARCHIVE_SHA256)
     expect(HERMES_PIN.archiveUrl).toContain(env.HERMES_COMMIT)
+    expect(HERMES_PIN.agentBrowser.version).toBe(env.AGENT_BROWSER_VERSION)
+    expect(HERMES_PIN.agentBrowser.sha256).toBe(env.AGENT_BROWSER_SHA256)
   })
 
   it('refuses a download whose hash does not match and installs nothing', async () => {

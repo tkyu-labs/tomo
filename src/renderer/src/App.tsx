@@ -181,6 +181,7 @@ export function App() {
                 session={current}
                 topicId={view.topicId}
                 pack={state.pack}
+                engine={state.engine}
                 values={values}
                 onSend={(t, topic) => void send(t, topic)}
                 onStop={() => view.sessionId && void window.tomo.interrupt(view.sessionId)}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChatEvent, PackSummary, ProviderId } from '@shared/ipc'
+import type { AppState, ChatEvent, PackSummary, ProviderId } from '@shared/ipc'
+import { EngineStatus, useEngineStatus } from './EngineStatus'
 import { personalSiteName, pick } from '@shared/pack/types'
 import { StreamUnmasker, unmask } from '@shared/privacy/masker'
 import { useCopy, useLocale } from '../i18n'
@@ -81,7 +82,9 @@ export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmaske
   return { ...s, messages: msgs }
 }
 
-export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabel, onOpenModel }: {
+export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabel, onOpenModel, engine }: {
+  /** the engine's state: until it is ready the chat says what is happening instead of a dead input */
+  engine: AppState['engine']
   session?: ChatSession
   topicId?: string
   pack?: PackSummary
@@ -97,6 +100,8 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
   const scrollRef = useRef<HTMLDivElement>(null)
   const topic = pack?.manifest.ui?.quick_topics?.find((q) => q.id === topicId)
   const busy = session?.busy ?? false
+  const status = useEngineStatus(engine)
+  const canAsk = status.kind === 'ready'
   const title = session?.title || (topic ? pick(topic.label, locale) : c('New chat', '新对话', '新しいチャット'))
 
   useEffect(() => {
@@ -125,6 +130,7 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
         </div>
       </header>
       <div className="chat-scroll" ref={scrollRef}>
+        {status.kind !== 'ready' && <EngineStatus kind={status.kind} progress={status.progress} failedPrep={status.progress?.stage === 'error'} />}
         {!session?.messages.length && topic && (
           <div className="topic-empty">
             <div className="topic-icon"><Icon name={isIconName(topic.icon) ? topic.icon : 'chat'} size={24} /></div>
@@ -209,9 +215,9 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() }
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (canAsk) send() }
             }}
-            placeholder={pack ? c(`Ask Tomo about ${pack.manifest.school.name.en}…`, `向 Tomo 询问 ${pack.manifest.school.name.zh} 的问题…`, `${pack.manifest.school.name.ja}について Tomo に質問…`) : c('Ask Tomo…', '问 Tomo…', 'Tomo に質問…')}
+            placeholder={!canAsk ? c('You can ask as soon as the AI engine is ready', 'AI 引擎就绪后就可以提问', 'AI エンジンの準備ができたら質問できます') : pack ? c(`Ask Tomo about ${pack.manifest.school.name.en}…`, `向 Tomo 询问 ${pack.manifest.school.name.zh} 的问题…`, `${pack.manifest.school.name.ja}について Tomo に質問…`) : c('Ask Tomo…', '问 Tomo…', 'Tomo に質問…')}
             rows={2}
           />
           <div className="composer-tools">
@@ -222,7 +228,7 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
             {busy ? (
               <button className="send-button stop" data-testid="stop" onClick={onStop} aria-label={c('Stop', '停止', '停止')}><Icon name="stop" size={16} /></button>
             ) : (
-              <button className="send-button" data-testid="send" disabled={!message.trim()} onClick={send} aria-label={c('Send', '发送', '送信')}><Icon name="send" size={18} /></button>
+              <button className="send-button" data-testid="send" disabled={!message.trim() || !canAsk} onClick={send} aria-label={c('Send', '发送', '送信')}><Icon name="send" size={18} /></button>
             )}
           </div>
         </div>

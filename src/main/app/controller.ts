@@ -167,7 +167,7 @@ export class AppController {
       fallback: fallbackOf(s),
       gakuenAvailable: !!this.gakuenUrl(s),
       pack: pack ? { id: pack.manifest.id, manifest: pack.manifest, hatch: pack.hatch, skillTitles: pack.skillTitles } : undefined,
-      engine: { state: this.hermes?.state ?? 'stopped', version: HERMES_VERSION, installed: this.engineInstalled(), progress: this.opts.engine?.last },
+      engine: { state: this.hermes?.state ?? 'stopped', version: HERMES_VERSION, installed: this.engineInstalled(), progress: this.opts.engine?.last, error: this.engineError },
       answerMode: s.answerMode,
       packUpdate: { ...this.packUpdater.state, mode: s.packUpdateMode ?? 'auto' },
       hatchPending: !!s.hatchPending,
@@ -568,6 +568,18 @@ export class AppController {
   }
 
   async startEngine(restart = false): Promise<void> {
+    // an engine that is still being installed (first start after setup, or after a failed install): finish that
+    // first, with its progress in the chat, instead of starting a Python that is not there yet
+    if (this.opts.engine && !this.opts.engine.installed()) {
+      this.engineError = undefined
+      try {
+        await this.prepareEngine()
+      } catch (e) {
+        this.engineError = e instanceof Error ? e.message : String(e)
+        this.opts.emit.engineState(this.hermes?.state ?? 'stopped')
+        throw e
+      }
+    }
     this.opts.engine?.cleanupStale() // old engine folders a previous switch could not delete
     const moved = evacuateDotenv(this.opts.paths.hermesHome)
     if (Object.keys(moved).length) this.secrets.update((d) => { Object.assign(d.keys, moved) })
@@ -601,8 +613,19 @@ export class AppController {
       this.client = new HermesClient(this.hermes, this.masker)
       this.hermes.on('event', (raw) => this.forwardEvent(raw))
     }
-    await this.hermes.start()
+    // the last failure stays in the state until a start succeeds: the chat says so and offers Try again
+    this.engineError = undefined
+    try {
+      await this.hermes.start()
+    } catch (e) {
+      this.engineError = this.masker.mask(e instanceof Error ? e.message : String(e))
+      this.opts.emit.engineState(this.hermes.state)
+      throw e
+    }
   }
+
+  /** Why the last engine start failed (cleared by the next start). */
+  private engineError?: string
 
   private helpersDir(): string {
     return this.opts.helpersDir ?? join(this.opts.pluginsDir, '..', 'engine-helpers')

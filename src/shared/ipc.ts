@@ -131,7 +131,8 @@ export interface AppState {
   gakuenAvailable: boolean
   pack?: PackSummary
   /** installed: the engine files exist in this installation (checked at start, not assumed) */
-  engine: { state: EngineState; version: string; installed: boolean; progress?: EngineProgress }
+  /** `error`: why the last start failed (cleared when a start succeeds) */
+  engine: { state: EngineState; version: string; installed: boolean; progress?: EngineProgress; error?: string }
   answerMode: AnswerMode
   packUpdate: PackUpdateState & { mode: PackUpdateMode }
   migration: MigrationState

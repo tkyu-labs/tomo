@@ -6,6 +6,7 @@ import { pick, type Answer, type Answers, type Hatch, type HatchQuestion, type L
 import { MunicipalityPicker } from "./MunicipalityPicker"
 
 const ui = {
+  consentSites: { en: "Systems this covers now: ", zh: "目前包括的系统：", ja: "現在の対象システム：" },
   skip: { en: "Skip", zh: "跳过", ja: "スキップ" },
   skipped: { en: "Skipped", zh: "已跳过", ja: "スキップ" },
   other: { en: "Other…", zh: "其他…", ja: "その他…" },
@@ -42,6 +43,7 @@ export function HatchPage({
   prefilled,
   lang,
   nearby,
+  consent,
 }: {
   hatch: Hatch
   sectionIndex: number
@@ -51,6 +53,8 @@ export function HatchPage({
   lang: Lang
   /** the school pack's municipalities near the school (pack.yaml school.municipalities), offered first */
   nearby?: string[]
+  /** the personal-data question (pack permissions.personal_consent) and the systems it covers, listed under it */
+  consent?: { question: string; sites: string[] }
 }) {
   const section = hatch.sections[sectionIndex]!
   const questions = setupQuestions(hatch, section.id, answers)
@@ -78,7 +82,7 @@ export function HatchPage({
   return (
     <div className="hatch-page">
       {questions.map((q) => (
-        <QuestionField key={q.id} q={q} value={answers[q.id]} answers={answers} onChange={(a) => set(q, a)} lang={lang} prefilled={prefilled.includes(q.id)} nearby={nearby} />
+        <QuestionField key={q.id} q={q} value={answers[q.id]} answers={answers} onChange={(a) => set(q, a)} lang={lang} prefilled={prefilled.includes(q.id)} nearby={nearby} sites={consent?.question === q.id ? consent.sites : undefined} />
       ))}
     </div>
   )
@@ -92,6 +96,7 @@ function QuestionField({
   lang,
   prefilled,
   nearby,
+  sites,
 }: {
   q: HatchQuestion
   value: Answer | undefined
@@ -100,6 +105,8 @@ function QuestionField({
   lang: Lang
   prefilled: boolean
   nearby?: string[]
+  /** systems this answer covers, from the pack (not from the question text, so a new system needs no new wording) */
+  sites?: string[]
 }) {
   const t = (x: Record<Lang, string>) => x[lang]
   const [otherOpen, setOtherOpen] = useState(false)
@@ -220,6 +227,7 @@ function QuestionField({
         {q.type === "multi" && q.max_select && <span className="hatch-note">{t(ui.maxPick)} {q.max_select}</span>}
       </div>
       <p className="hatch-why-line">{pick(q.why, lang)}</p>
+      {sites?.length ? <p className="hatch-why-line" data-testid="consent-sites">{t(ui.consentSites)}{sites.join(lang === "en" ? ", " : "、")}</p> : null}
       {control}
       {q.options?.some((o) => o.examples?.length) && (
         <span className="hatch-note examples" lang="ja">{hint ? `${t(ui.example)}${hint.join("、")}` : "\u00a0"}</span>

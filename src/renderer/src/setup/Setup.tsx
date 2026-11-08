@@ -1,7 +1,7 @@
 // First run: Welcome + language → Privacy → AI provider → School pack → Hatch → Browser → Finish.
 import { useEffect, useState } from 'react'
 import type { AppState, BrowserInfo, EngineProgress, FinishTask, PackSummary, ProviderChoice, TaskState } from '@shared/ipc'
-import { pick, type Answers } from '@shared/pack/types'
+import { personalSiteNames, pick, type Answers } from '@shared/pack/types'
 import { useCopy, useLocale, type Locale } from '../i18n'
 import { Icon, type IconName } from '../ui/Icon'
 import { HatchPage, HatchSummary } from './HatchFlow'
@@ -326,7 +326,8 @@ export function Setup({ state, refresh, onDone }: { state: AppState; refresh: ()
                 {hatchPage < hatchPages && hatch.sections[hatchPage]!.intro && <p className="hatch-page-intro">{pick(hatch.sections[hatchPage]!.intro, locale)}</p>}
               </div>
               {hatchPage < hatchPages ? (
-                <HatchPage hatch={hatch} sectionIndex={hatchPage} answers={answers} prefilled={prefilled} onAnswers={(a, p) => { setAnswers(a); setPrefilled(p) }} lang={locale} nearby={pack?.manifest.school.municipalities} />
+                <HatchPage hatch={hatch} sectionIndex={hatchPage} answers={answers} prefilled={prefilled} onAnswers={(a, p) => { setAnswers(a); setPrefilled(p) }} lang={locale} nearby={pack?.manifest.school.municipalities}
+                  consent={pack?.manifest.permissions.personal_consent ? { question: pack.manifest.permissions.personal_consent.question, sites: personalSiteNames(pack.manifest) } : undefined} />
               ) : (
                 <HatchSummary hatch={hatch} answers={answers} lang={locale} onEdit={setHatchPage} />
               )}

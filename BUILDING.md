@@ -6,6 +6,15 @@ with the [uv](https://docs.astral.sh/uv/) that ships with the app (`scripts/uv-p
 `uv sync --frozen` checks every dependency against Hermes' `uv.lock`). An app update keeps the installed engine unless
 the pin changes. Installers are therefore small and the same for every Hermes-unchanged release.
 
+Hermes' browser runtime (agent-browser) is installed by Tomo itself from the package pinned in `scripts/hermes-pin.env`
+(the same one Hermes' `pm/lock.json` pins), because Hermes' package manager would add its own ~170 MB Chromium; Tomo
+drives the installed Chrome or Edge instead (`src/main/engine/agent-browser.ts`).
+
+Faster first start: a **complete engine bundle** per platform (source, uv's package cache, the Python download,
+agent-browser and, on Windows, Git) on Tomo's mirror, pinned by SHA-256 in `src/main/engine/bundles.json`. The app
+downloads that one file and installs offline; without a pinned bundle, or when anything fails, it installs online as
+above.
+
 ## Common steps
 
 Requirements: Node.js 22+, [uv](https://docs.astral.sh/uv/), Git (on Windows: Git for Windows; the shell scripts run
@@ -31,7 +40,7 @@ scripts\dev.cmd                 &rem the .dev\ environment, then npm run dev
 ```
 
 `call scripts\dev-env.cmd` sets the environment in the current cmd window (like `source scripts/dev-env.sh`).
-`dev-hermes` also installs the browser tool (agent-browser) once.
+`dev-hermes` also installs the browser tool (agent-browser, without Hermes' Chromium) once.
 
 Downloads go to Tomo's mirror first (`https://tomo.gakuen.ac/downloads`: app updates, the Hermes archive, tomo-packs
 `main`; the same files as on GitHub) and to GitHub when the mirror is unreachable or lacks a file
@@ -133,6 +142,16 @@ git tag v0.1.1 && git push && git push origin v0.1.1
 Then open the draft release, check that it has the `.dmg`, `-mac.zip`, `latest-mac.yml`, `Tomo-Setup-<version>.exe`,
 `latest.yml` and the `.blockmap` files, and press **Publish**. A new Hermes pin in the release is installed by the app's
 engine step after the update.
+
+After a Hermes pin change, build the engine bundles before the release, on each target (macOS arm64, Windows x64):
+
+```sh
+node scripts/fetch-uv.mjs && node scripts/make-engine-bundle.mjs --write   # → release/engine-bundle/<commit12>-<target>.tar.gz
+```
+
+Commit `src/main/engine/bundles.json` with both entries and upload exactly those files to the mirror's
+`downloads/hermes/bundle/`. The opt-in test `TOMO_TEST_BUNDLE=<file> npx vitest run test/integration/engine-bundle.test.ts`
+installs from a file (`TOMO_TEST_BUNDLE=mirror`: from the mirror with the pinned hash).
 
 ### Checking an update locally
 

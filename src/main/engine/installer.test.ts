@@ -26,7 +26,7 @@ describe('engine installer', () => {
     const data = tmp()
     const urls: string[] = []
     const fake = (async (u: string) => { urls.push(u); return new Response('not hermes', { status: 200, headers: { 'content-length': '10' } }) }) as unknown as typeof fetch
-    const inst = new EngineInstaller({ dataDir: data, hermesHome: join(data, 'hermes'), uv: 'uv', baseEnv: {}, fetchFn: fake })
+    const inst = new EngineInstaller({ dataDir: data, hermesHome: join(data, 'hermes'), uv: 'uv', baseEnv: {}, fetchFn: fake, bundles: {} })
     const seen: string[] = []
     await expect(inst.prepare((p) => seen.push(p.stage))).rejects.toThrow(/failed its check/)
     expect(seen.at(-1)).toBe('error')
@@ -34,6 +34,18 @@ describe('engine installer', () => {
     expect(existsSync(join(data, 'engine', 'hermes-src'))).toBe(false)
     // Tomo's mirror first; a file failing the pinned hash there sends it to GitHub, which fails the check too
     expect(urls).toEqual([`https://tomo.gakuen.ac/downloads/hermes/${HERMES_PIN.commit}.tar.gz`, HERMES_PIN.archiveUrl])
+  })
+
+  it('tries the pinned bundle first and installs online when it fails its check', async () => {
+    const data = tmp()
+    const urls: string[] = []
+    const fake = (async (u: string) => { urls.push(u); return new Response('not a bundle', { status: 200, headers: { 'content-length': '12' } }) }) as unknown as typeof fetch
+    const inst = new EngineInstaller({ dataDir: data, hermesHome: join(data, 'hermes'), uv: 'uv', baseEnv: {}, fetchFn: fake, platform: 'darwin', arch: 'arm64',
+      bundles: { [HERMES_PIN.commit]: { 'darwin-arm64': { sha256: '0'.repeat(64), size: 12 } } } })
+    await expect(inst.prepare()).rejects.toThrow(/failed its check/)
+    expect(urls[0]).toBe(`https://tomo.gakuen.ac/downloads/hermes/bundle/${HERMES_PIN.commit.slice(0, 12)}-darwin-arm64.tar.gz`)
+    expect(urls.slice(1)).toEqual([`https://tomo.gakuen.ac/downloads/hermes/${HERMES_PIN.commit}.tar.gz`, HERMES_PIN.archiveUrl])
+    expect(inst.bundleError).toMatch(/failed its check/)
   })
 
   it('counts an install without the extras this Tomo needs as not installed (it is re-synced)', () => {

@@ -9,17 +9,24 @@
 // pin, the extras or the tool list change; then Tomo's migration step installs the new engine next to the old one,
 // switches to it, and only deletes the old one once the new one has started (rollback() otherwise). Installs from
 // before versioned folders (hermes-src and venv directly in <data>/engine) are read as the previous engine.
-import { fetchFirst, sources, withRetry } from '../net/sources'
+//
+// Faster path: a complete engine bundle from Tomo's mirror (./bundles.json pins its SHA-256 per commit and target),
+// built by scripts/make-engine-bundle.mjs: the source, uv's package cache, the Python download and the tools. One
+// download from one server, then uv installs with no network at all (UV_OFFLINE; Python from the bundled file, still
+// checked against uv's own hashes). Any failure falls back to the online install above.
+import { fetchFirst, mirrorBase, sources, withRetry } from '../net/sources'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { pipeline } from 'node:stream/promises'
 import { Readable, Transform } from 'node:stream'
 import { buildHermesEnv } from '../hermes/env'
 import type { HermesRuntime } from '../hermes/process'
 import { findBrowsers } from '../app/browsers'
-import { installAgentBrowser, removeUnusedChromium } from './agent-browser'
+import { agentBrowserDir, agentBrowserBinary, installAgentBrowser, removeUnusedChromium } from './agent-browser'
+import bundlePins from './bundles.json'
 import { HERMES_PIN, type HermesPin } from './pin'
 
 export type EngineStage = 'download' | 'unpack' | 'install' | 'browser' | 'done' | 'error'
@@ -32,9 +39,18 @@ export interface EngineInstallerOptions {
   uv: string
   baseEnv: Record<string, string | undefined>
   platform?: NodeJS.Platform
+  arch?: string
   pin?: HermesPin
   fetchFn?: typeof fetch
+  /** Pinned bundles by commit and target (default ./bundles.json; tests inject their own). */
+  bundles?: BundlePins
 }
+
+export interface BundlePin { sha256: string; size: number }
+export type BundlePins = Record<string, Record<string, BundlePin>>
+/** `<platform>-<arch>` as in bundle names: darwin-arm64, win32-x64. */
+export const bundleTarget = (platform: NodeJS.Platform, arch: string) => `${platform}-${arch}`
+export const bundleName = (commit: string, target: string) => `${commit.slice(0, 12)}-${target}.tar.gz`
 
 /** Optional Hermes extras Tomo needs (pyproject.toml, locked in uv.lock): ddgs = DuckDuckGo web search, no key. */
 export const ENGINE_EXTRAS = ['ddgs']
@@ -62,13 +78,17 @@ const TAR = (platform: NodeJS.Platform) => (platform === 'win32' ? join(process.
 export class EngineInstaller {
   readonly dir: string
   private readonly platform: NodeJS.Platform
+  private readonly arch: string
   private readonly pin: HermesPin
   private running?: Promise<HermesRuntime>
   last: EngineProgress = { stage: 'download', percent: 0 }
+  /** Why the bundle could not be used (the online install ran instead); for diagnostics and tests. */
+  bundleError?: string
 
   constructor(private readonly opts: EngineInstallerOptions) {
     this.dir = join(opts.dataDir, 'engine')
     this.platform = opts.platform ?? process.platform
+    this.arch = opts.arch ?? process.arch
     this.pin = opts.pin ?? HERMES_PIN
   }
 
@@ -185,21 +205,19 @@ export class EngineInstaller {
     const sameCommit = m?.commit === this.pin.commit && existsSync(join(this.folder(m), 'hermes-src', 'pyproject.toml'))
     const folder = sameCommit ? this.folder(m) : join(this.dir, this.pin.commit.slice(0, 12))
     const src = join(folder, 'hermes-src')
+    let rt: HermesRuntime | undefined
     if (!sameCommit) {
       rmSync(folder, { recursive: true, force: true })
       mkdirSync(folder, { recursive: true })
-      await this.fetchSource(report, src)
+      rt = await this.installFromBundle(report, folder)
+      if (!rt) {
+        rmSync(folder, { recursive: true, force: true })
+        mkdirSync(folder, { recursive: true })
+        await this.fetchSource(report, src)
+      }
     }
-
     // 3. Python + locked dependencies (35–90 %): uv sync --frozen checks every package hash in uv.lock
-    report({ stage: 'install', percent: 35 })
-    let lines = 0
-    await run(this.opts.uv, ['sync', '--frozen', '--no-dev', ...ENGINE_EXTRAS.flatMap((x) => ['--extra', x]), '--python', this.pin.python], { cwd: src, env: this.env(folder) }, () => {
-      lines++
-      report({ stage: 'install', percent: Math.min(88, 35 + lines) })
-    })
-    const rt = this.runtimeIn(folder)
-    if (!existsSync(rt.python)) throw new Error('Hermes was installed but its Python is missing')
+    rt ??= await this.syncPython(report, folder, this.env(folder))
 
     // 4. tools: the browser runtime and, on Windows, Git Bash for the terminal tool (90–100 %)
     report({ stage: 'browser', percent: 90 })
@@ -207,7 +225,7 @@ export class EngineInstaller {
     for (const pkg of enginePmPackages(this.platform, this.pin)) {
       if (pkg.startsWith('agent-browser@')) {
         // without it Tomo still works (only web tasks are off); a later start tries again
-        await installAgentBrowser({ toolsDir: tools, platform: this.platform, pin: this.pin, fetchFn: this.opts.fetchFn }).catch(() => undefined)
+        await installAgentBrowser({ toolsDir: tools, platform: this.platform, pin: this.pin, fetchFn: this.opts.fetchFn, env: this.opts.baseEnv }).catch(() => undefined)
         // the Chromium an older engine install brought along is never used while Tomo has the student's browser
         if (findBrowsers(this.platform, this.opts.baseEnv.HOME ?? '', this.opts.baseEnv).length) removeUnusedChromium(tools)
         continue
@@ -227,8 +245,84 @@ export class EngineInstaller {
     return rt
   }
 
+  private async syncPython(report: (p: EngineProgress) => void, folder: string, env: Record<string, string>, from = 35): Promise<HermesRuntime> {
+    report({ stage: 'install', percent: from })
+    let lines = 0
+    await run(this.opts.uv, ['sync', '--frozen', '--no-dev', ...ENGINE_EXTRAS.flatMap((x) => ['--extra', x]), '--python', this.pin.python], { cwd: join(folder, 'hermes-src'), env }, () => {
+      lines++
+      report({ stage: 'install', percent: Math.min(88, from + lines) })
+    })
+    const rt = this.runtimeIn(folder)
+    if (!existsSync(rt.python)) throw new Error('Hermes was installed but its Python is missing')
+    return rt
+  }
+
+  /**
+   * The complete bundle from Tomo's mirror, when one is pinned for this commit and target: download and verify
+   * (0–40 %), unpack (40–50 %), install Python and the packages offline (50–88 %), put the bundled tools in place.
+   * Returns undefined (and leaves the folder to the online install) when there is none or anything fails.
+   */
+  private async installFromBundle(report: (p: EngineProgress) => void, folder: string): Promise<HermesRuntime | undefined> {
+    const target = bundleTarget(this.platform, this.arch)
+    const pin = (this.opts.bundles ?? (bundlePins.bundles as BundlePins))[this.pin.commit]?.[target]
+    const mirror = mirrorBase(this.opts.baseEnv)
+    if (!pin || !mirror) return undefined
+    const work = join(folder, 'bundle')
+    try {
+      mkdirSync(work, { recursive: true })
+      const archive = join(folder, 'bundle.tar.gz')
+      report({ stage: 'download', percent: 0 })
+      await withRetry(() => this.downloadVerified(`${mirror}/hermes/bundle/${bundleName(this.pin.commit, target)}`, archive, report, pin.sha256, 40),
+        { retryable: (e) => !/failed its check/.test(String(e)) })
+      report({ stage: 'unpack', percent: 40 })
+      await run(TAR(this.platform), ['-xzf', archive, '-C', work])
+      rmSync(archive, { force: true })
+      renameSync(join(work, 'hermes-src'), join(folder, 'hermes-src'))
+      const env = { ...this.env(folder), UV_CACHE_DIR: join(work, 'uv-cache'), UV_PYTHON_INSTALL_MIRROR: pathToFileURL(join(work, 'python')).href }
+      // Python from the bundled file (a file:// source; uv's offline mode would refuse it), then the packages offline
+      report({ stage: 'install', percent: 50 })
+      await run(this.opts.uv, ['python', 'install', this.pin.python], { cwd: join(folder, 'hermes-src'), env })
+      const rt = await this.syncPython(report, folder, { ...env, UV_OFFLINE: '1' }, 55)
+      this.placeBundledTools(join(work, 'tools'))
+      return rt
+    } catch (e) {
+      this.bundleError = e instanceof Error ? e.message : String(e)
+      return undefined
+    } finally {
+      rmSync(work, { recursive: true, force: true, maxRetries: 3 })
+      rmSync(join(folder, 'bundle.tar.gz'), { force: true })
+    }
+  }
+
+  /** agent-browser and the package manager's tools (Git on Windows) from the bundle, unless already there. */
+  private placeBundledTools(from: string): void {
+    if (!existsSync(from)) return
+    const tools = join(this.opts.hermesHome, 'tools')
+    mkdirSync(tools, { recursive: true })
+    const exe = this.platform === 'win32' ? 'agent-browser.exe' : 'agent-browser'
+    if (existsSync(join(from, exe)) && !existsSync(agentBrowserBinary(tools, this.platform, this.pin))) {
+      mkdirSync(agentBrowserDir(tools, this.pin), { recursive: true })
+      cpSync(join(from, exe), agentBrowserBinary(tools, this.platform, this.pin))
+      if (this.platform !== 'win32') chmodSync(agentBrowserBinary(tools, this.platform, this.pin), 0o755)
+    }
+    // Hermes' tool store: entries are folders, facts.json records them relative to the store ({{store}}/…)
+    const store = join(from, 'store')
+    if (!existsSync(store)) return
+    const factsFile = join(tools, 'facts.json')
+    const facts = existsSync(factsFile) ? (JSON.parse(readFileSync(factsFile, 'utf8')) as { packages?: Record<string, { entry?: string }> }) : {}
+    const bundled = JSON.parse(readFileSync(join(store, 'facts.json'), 'utf8')) as { packages?: Record<string, { entry?: string }> }
+    facts.packages ??= {}
+    for (const [name, fact] of Object.entries(bundled.packages ?? {})) {
+      if (facts.packages[name] || !fact.entry || !existsSync(join(store, fact.entry))) continue
+      // same disk: a move, not a copy (Git for Windows is thousands of small files)
+      try { renameSync(join(store, fact.entry), join(tools, fact.entry)) } catch { cpSync(join(store, fact.entry), join(tools, fact.entry), { recursive: true, verbatimSymlinks: true }) }
+      facts.packages[name] = fact
+    }
+    writeFileSync(factsFile, JSON.stringify({ ...bundled, ...facts, packages: facts.packages }, null, 2))
+  }
+
   /** Downloads one source into `archive` (progress 0–30 %) and checks it against the pinned SHA-256. */
-  private async downloadVerified(url: string, archive: string, report: (p: EngineProgress) => void): Promise<void> {
+  private async downloadVerified(url: string, archive: string, report: (p: EngineProgress) => void, sha256 = this.pin.archiveSha256, upTo = 30): Promise<void> {
     const res = await fetchFirst([url], {}, this.opts.fetchFn ?? fetch)
     if (!res.body) throw new Error(`Could not download Hermes from ${new URL(url).host}`)
     const total = Number(res.headers.get('content-length')) || 0
@@ -240,14 +334,14 @@ export class EngineInstaller {
         transform(chunk: Buffer, _e, cb) {
           hash.update(chunk)
           got += chunk.length
-          if (total) report({ stage: 'download', percent: Math.min(30, Math.round((got / total) * 30)) })
+          if (total) report({ stage: 'download', percent: Math.min(upTo, Math.round((got / total) * upTo)) })
           cb(null, chunk)
         },
       }),
       createWriteStream(archive),
     )
     const sha = hash.digest('hex')
-    if (sha !== this.pin.archiveSha256) throw new Error(`Hermes download from ${new URL(url).host} failed its check (SHA-256 ${sha.slice(0, 12)}…)`)
+    if (sha !== sha256) throw new Error(`Hermes download from ${new URL(url).host} failed its check (SHA-256 ${sha.slice(0, 12)}…)`)
   }
 
   /** Steps 1–2: download, verify and unpack the pinned source. */
@@ -257,7 +351,7 @@ export class EngineInstaller {
     const archive = join(src, '..', 'hermes-src.tar.gz')
     // Tomo's mirror first, GitHub second; a file that fails the pinned SHA-256 counts as a failed source
     let lastError: unknown
-    for (const url of sources(`hermes/${this.pin.commit}.tar.gz`, this.pin.archiveUrl)) {
+    for (const url of sources(`hermes/${this.pin.commit}.tar.gz`, this.pin.archiveUrl, this.opts.baseEnv)) {
       try {
         // a dropped connection is tried again; a file that fails the pinned check goes to the next source at once
         await withRetry(() => this.downloadVerified(url, archive, report), { retryable: (e) => !/failed its check/.test(String(e)) })

@@ -29,6 +29,8 @@ export interface AgentBrowserOptions {
   arch?: string
   pin?: HermesPin
   fetchFn?: typeof fetch
+  /** where TOMO_MIRROR_URL is read (default: this process) */
+  env?: Record<string, string | undefined>
 }
 
 /** Installs the pinned agent-browser when it is missing; returns the binary. Throws when no source passes the check. */
@@ -45,7 +47,7 @@ export async function installAgentBrowser(opts: AgentBrowserOptions): Promise<st
     const archive = join(tmp, 'agent-browser.tgz')
     let last: unknown
     // Tomo's mirror first, npm second; a file that fails the pinned SHA-256 counts as a failed source
-    for (const url of sources(`hermes/tools/agent-browser-${pin.agentBrowser.version}.tgz`, pin.agentBrowser.url)) {
+    for (const url of sources(`hermes/tools/agent-browser-${pin.agentBrowser.version}.tgz`, pin.agentBrowser.url, opts.env)) {
       try {
         await withRetry(async () => {
           const res = await fetchFirst([url], {}, opts.fetchFn ?? fetch, 30_000)

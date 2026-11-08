@@ -1,0 +1,15 @@
+{
+  "_comment": "Complete engine bundles on Tomo's mirror (downloads/hermes/bundle/<commit12>-<target>.tar.gz), built by scripts/make-engine-bundle.mjs. Pinned here so Tomo installs only a bundle with this SHA-256; a commit or target without an entry installs online.",
+  "bundles": {
+    "bf0203a794a07aac3ff764972ab9087baa4e4f4e": {
+      "darwin-arm64": {
+        "sha256": "4d075e3923ce75fa5f2838b89c58673b4335c04fb29d8d24bd066aba16d84b3c",
+        "size": 140662906
+      },
+      "win32-x64": {
+        "sha256": "c6826570509d57755a8af3fae5d93b1bd6f2019e391672c42a20221efd5809e0",
+        "size": 343629680
+      }
+    }
+  }
+}

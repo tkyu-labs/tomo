@@ -46,11 +46,11 @@ Tomo, merge it into `main` (and sync the mirror), or — maintainers — upload 
 `TOMO_PACKS_CHANNEL=indev`). That channel exists only on the mirror; there is no GitHub fallback for it. e2e tests serve fixture packs from a local stand-in mirror
 (`test/helpers/pack-mirror.mjs`, `TOMO_MIRROR_URL`).
 
-## Tester builds with GakuenAI
+## GakuenAI
 
-The GakuenAI option appears only when the build knows the relay URL. Set it when building (it is compiled into the
-app, not committed): `MAIN_VITE_GAKUEN_URL=<relay>/v1 npm run dist:mac` (or `dist:win`). In development,
-`TOMO_GAKUEN_URL` or `GAKUEN_API_GATEWAY` in the environment works too. GakuenAI uses the OpenAI Responses protocol.
+GakuenAI is offered first in the key sheet; its URL is `GAKUEN_URL` in `src/main/setup/providers.ts`
+(`https://ai.gakuen.ac/v1`, OpenAI Responses protocol). `GAKUEN_URL` in the environment points Tomo elsewhere (the e2e
+tests use it for the stub model). A key is still needed: the student enters it.
 
 ## macOS
 
@@ -113,7 +113,6 @@ Tomo quits (Settings → About shows the state and offers "Restart now"). macOS 
 
 | Secret | Value |
 |---|---|
-| `GAKUEN_URL` | GakuenAI relay URL ending in `/v1` (compiled into the app; useless without a key) |
 | `MAC_CERT_P12_BASE64` | your *Developer ID Application* certificate **with its private key**, exported from Keychain Access as `.p12`, then `base64 -i cert.p12 \| pbcopy` |
 | `MAC_CERT_PASSWORD` | the password you set when exporting the `.p12` |
 | `APPLE_ID` | the Apple Account e-mail of the developer team |

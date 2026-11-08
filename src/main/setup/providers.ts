@@ -15,6 +15,9 @@ export const PROVIDER_KEY_ENV: Record<ProviderId, string | null> = {
 }
 
 // '' = no level: Hermes leaves it to the model (hermes_constants.parse_reasoning_effort)
+/** GakuenAI, the relay offered first in the key sheet (OpenAI Responses protocol). GAKUEN_URL in the environment overrides it. */
+export const GAKUEN_URL = 'https://ai.gakuen.ac/v1'
+
 export const REASONING_EFFORT: Record<Reasoning, string> = { default: '', off: 'none', low: 'low', medium: 'medium', high: 'high' }
 
 /** `model` and `custom_providers` blocks of config.yaml for one selection. */

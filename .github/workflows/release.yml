@@ -70,7 +70,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MAIN_VITE_GAKUEN_URL: ${{ secrets.GAKUEN_URL }}
           # macOS signing + notarisation, macOS job only (electron-builder signs with CSC_LINK on every platform, and the
           # Developer ID certificate cannot sign Windows code). Unsigned build when the secrets are not set.
           # Windows builds are always unsigned (no Windows certificate; SmartScreen warns once, updates still work).

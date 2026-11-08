@@ -36,7 +36,7 @@ const PORTABLE = process.env.TOMO_E2E_PORTABLE ?? ''
 const app = await launchApp({
   executable: process.env.TOMO_E2E_APP,
   // GakuenAI offered (release builds bake its URL in; here the stub stands in for it)
-  env: { TOMO_DATA_DIR: data, TOMO_GAKUEN_URL: stub.url, ...(PORTABLE ? { TOMO_PORTABLE_ROOT: data } : {}), TOMO_MIRROR_URL: packMirror.url },
+  env: { TOMO_DATA_DIR: data, GAKUEN_URL: stub.url, ...(PORTABLE ? { TOMO_PORTABLE_ROOT: data } : {}), TOMO_MIRROR_URL: packMirror.url },
   args: ['--use-mock-keychain', `--inspect=${INSPECT}`],
 })
 const $ = (sel) => `document.querySelector(${JSON.stringify(sel)})`

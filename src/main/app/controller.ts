@@ -48,6 +48,7 @@ export interface ControllerOptions {
   helpersDir?: string
   /** Base environment for the gateway (the app's own environment). */
   baseEnv: Record<string, string | undefined>
+  /** GakuenAI relay URL (index.ts: GAKUEN_URL or the default) */
   gakuenUrl?: string
   /** Recorded in the study log. */
   appVersion?: string
@@ -128,8 +129,9 @@ export class AppController {
   }
 
   // ------------------------------------------------------------------ state
-  private gakuenUrl(s: Settings = this.settings.read()): string | undefined {
-    return this.opts.gakuenUrl || s.gakuenUrl || undefined
+  /** GakuenAI's URL: GAKUEN_URL in the environment, else the default (src/main/setup/providers.ts). */
+  private gakuenUrl(_s?: Settings): string | undefined {
+    return this.opts.gakuenUrl || undefined
   }
 
   private installedPack(s: Settings = this.settings.read()): LoadedPack | undefined {

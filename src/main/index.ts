@@ -11,6 +11,7 @@ import { findBrowsers } from './app/browsers'
 import { installChrome } from './app/chrome-install'
 import { devRuntime } from './hermes/runtime'
 import { EngineInstaller } from './engine/installer'
+import { GAKUEN_URL } from './setup/providers'
 import { fetchCatalogPacks } from './pack/remote'
 import { portableRoot, tomoDataDir, tomoPaths } from './paths'
 import { PortableKey } from './secrets/portable'
@@ -68,9 +69,8 @@ const controller = new AppController({
   runtimeDir: !installEngine && existsSync(join(appRoot, '.dev', 'home', 'tools')) ? join(appRoot, '.dev', 'home', 'tools') : undefined,
   baseEnv: process.env,
   appVersion: app.getVersion(),
-  // GakuenAI relay: runtime environment first (TOMO_GAKUEN_URL, or GAKUEN_API_GATEWAY as set for development), then the
-  // value baked into release builds at build time (MAIN_VITE_GAKUEN_URL). The URL is never part of the source.
-  gakuenUrl: process.env.TOMO_GAKUEN_URL || process.env.GAKUEN_API_GATEWAY || import.meta.env.MAIN_VITE_GAKUEN_URL || undefined,
+  // GakuenAI relay: GAKUEN_URL overrides the default (tests point it at the stub model)
+  gakuenUrl: process.env.GAKUEN_URL || GAKUEN_URL,
   emit: {
     chat: (sessionId, e) => send(IPC.chatEvent, sessionId, e),
     request: (r) => send(IPC.engineRequest, r),

@@ -1,5 +1,4 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, shell } from 'electron'
-import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { IPC, type AppInfo, type FallbackChoice, type MemoryTarget, type PackUpdateMode, type ProviderChoice, type ProviderId } from '@shared/ipc'
 import { localeFromTag } from '@shared/locale'
@@ -9,8 +8,8 @@ import { TomoTray } from './app/tray'
 import { readWindowState, restoreState, writeWindowState, type WindowState } from './app/window-state'
 import { findBrowsers } from './app/browsers'
 import { installChrome } from './app/chrome-install'
-import { devRuntime } from './hermes/runtime'
 import { EngineInstaller } from './engine/installer'
+import { devEngineDir, devToolsDir } from './hermes/runtime'
 import { GAKUEN_URL } from './setup/providers'
 import { withRetry } from './net/sources'
 import { fetchCatalogPacks } from './pack/remote'
@@ -45,9 +44,8 @@ const send = (channel: string, ...args: unknown[]) => win?.webContents.send(chan
 const updater = new Updater((s) => send(IPC.updateEvent, s), () => { quitting = true }, !!portable)
 const portableKey = portable ? new PortableKey(join(paths.data, 'secret-key.json')) : undefined
 
-// Development runs the engine from .dev/ (scripts/dev-hermes.sh). Installed apps — and development with
-// TOMO_ENGINE=install — download Hermes from GitHub into Tomo's folder on first start, using the bundled uv.
-const installEngine = !isDev || process.env.TOMO_ENGINE === 'install'
+// The engine is installed, updated (the migration) and rolled back the same way in development and in installed
+// apps, in <data folder>/engine; development's data folder is <repo>/.dev/tomo-data (uv from scripts/fetch-uv.mjs).
 const uvBinary = join(isDev ? join(appRoot, 'build', 'uv') : join(process.resourcesPath, 'uv'), process.platform === 'win32' ? 'uv.exe' : 'uv')
 
 const controller = new AppController({
@@ -56,8 +54,9 @@ const controller = new AppController({
   // portable: kept documents travel with the folder
   documentsDir: portable ? join(portable, 'Documents') : join(app.getPath('documents'), 'Tomo'),
   portableKey,
-  runtime: installEngine ? undefined : devRuntime(appRoot),
-  engine: installEngine ? new EngineInstaller({ dataDir: paths.data, hermesHome: paths.hermesHome, uv: uvBinary, baseEnv: process.env }) : undefined,
+  // development: one engine and tool folder in .dev/tomo-data, also when a test points TOMO_DATA_DIR elsewhere
+  engine: new EngineInstaller({ dataDir: paths.data, engineDir: isDev ? devEngineDir(appRoot) : undefined, toolsDir: isDev ? devToolsDir(appRoot) : undefined, hermesHome: paths.hermesHome, uv: uvBinary, baseEnv: process.env }),
+  runtimeDir: isDev ? devToolsDir(appRoot) : undefined,
   encryptor: portableKey ?? {
     isAvailable: () => safeStorage.isEncryptionAvailable(),
     encrypt: (plain) => safeStorage.encryptString(plain),
@@ -67,7 +66,6 @@ const controller = new AppController({
   remotePacks: () => withRetry(() => fetchCatalogPacks(paths.data, app.getVersion())),
   pluginsDir: isDev ? join(appRoot, 'plugins') : join(process.resourcesPath, 'plugins'),
   helpersDir: isDev ? join(appRoot, 'engine-helpers') : join(process.resourcesPath, 'engine-helpers'),
-  runtimeDir: !installEngine && existsSync(join(appRoot, '.dev', 'home', 'tools')) ? join(appRoot, '.dev', 'home', 'tools') : undefined,
   baseEnv: process.env,
   appVersion: app.getVersion(),
   // GakuenAI relay: GAKUEN_URL overrides the default (tests point it at the stub model)

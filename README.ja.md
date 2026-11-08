@@ -42,17 +42,16 @@ Tomo 自体は特定の学校を知りません。[tomo-packs](https://github.co
 
 ## 開発
 
-必要なもの：Node.js 22 以上、[uv](https://docs.astral.sh/uv/)、Git。
+必要なもの：Node.js 22 以上、Git。
 
 ```sh
-scripts/dev-hermes.sh          # 固定バージョンの Hermes を .dev/ に用意（~/.hermes とは分離）
 source scripts/dev-env.sh      # プロジェクト内のキャッシュと HERMES_HOME
 npm install
-npm run dev                    # アプリを起動
+npm run dev                    # アプリを起動（固定バージョンの Hermes を .dev/engine に入れます。~/.hermes とは分離）
 npm test && npm run typecheck && npm run lint
 ```
 
-Windows（cmd）：`scripts\dev-hermes.cmd` を実行し、`npm ci`、`node node_modules\electron\install.js`、`scripts\dev.cmd`
+Windows（cmd）：`npm ci`、`node node_modules\electron\install.js`、`scripts\dev.cmd`
 の順に進めます（詳しくは `BUILDING.md`）。
 
 開発に使うもの（Hermes のソース、Python 環境、データ、キャッシュ）はすべて `.dev/` にあり、コミットしません。ビルドとリリースは `BUILDING.md`、貢献の手引き（人とコーディングエージェント向け）は

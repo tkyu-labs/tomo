@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AppController } from '../../src/main/app/controller'
 import type { ChatEvent, EngineRequest } from '../../src/shared/ipc'
-import { devRuntime } from '../../src/main/hermes/runtime'
+import { devRuntime, devToolsDir } from '../../src/main/hermes/runtime'
 import { tomoPaths } from '../../src/main/paths'
 // @ts-expect-error plain JS test helper
 import { startStubModel } from '../stub-model/server.mjs'
@@ -35,7 +35,7 @@ describe.skipIf(!NET)('school-info tool chain', () => {
       encryptor: { isAvailable: () => true, encrypt: (s) => xor(Buffer.from(s)), decrypt: (b) => xor(b).toString() },
       remotePacks: async () => join(repoRoot, 'test/fixtures/packs'), // stands in for tomo-packs main
       pluginsDir: join(repoRoot, 'plugins'),
-      runtimeDir: join(repoRoot, '.dev', 'home', 'tools'),
+      runtimeDir: devToolsDir(repoRoot),
       baseEnv: { PATH: process.env.PATH, HOME: join(dir, 'home'), TMPDIR: process.env.TMPDIR, SystemRoot: process.env.SystemRoot, USERPROFILE: join(dir, 'home') },
       documentsDir: join(dir, 'Documents', 'Tomo'),
       emit: { chat: (s, e) => events.push([s, e]), request: (r) => { requests.push(r); ctl.respond(r.id, { approved: false }) }, setupTask: () => {}, engineState: () => {} },

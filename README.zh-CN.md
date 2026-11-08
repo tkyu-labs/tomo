@@ -42,17 +42,16 @@ Tomo 本身不针对任何学校；来自 [tomo-packs](https://github.com/tkyu-l
 
 ## 开发
 
-需要：Node.js 22+、[uv](https://docs.astral.sh/uv/)、Git。
+需要：Node.js 22+、Git。
 
 ```sh
-scripts/dev-hermes.sh          # 在 .dev/ 里安装锁定版本的 Hermes（与 ~/.hermes 隔离）
 source scripts/dev-env.sh      # 项目内的缓存和 HERMES_HOME
 npm install
-npm run dev                    # 启动应用
+npm run dev                    # 启动应用（它会把锁定版本的 Hermes 装进 .dev/engine，与 ~/.hermes 隔离）
 npm test && npm run typecheck && npm run lint
 ```
 
-Windows（cmd）：先运行 `scripts\dev-hermes.cmd`，再执行 `npm ci`、`node node_modules\electron\install.js` 和 `scripts\dev.cmd`（详见
+Windows（cmd）：执行 `npm ci`、`node node_modules\electron\install.js`，然后运行 `scripts\dev.cmd`（详见
 `BUILDING.md`）。
 
 开发用到的所有东西（Hermes 源码、Python 环境、数据、缓存）都在 `.dev/` 里，不会提交。构建与发布见 `BUILDING.md`，贡献指南（给人和编程智能体）见

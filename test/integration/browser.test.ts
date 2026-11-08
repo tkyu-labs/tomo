@@ -4,7 +4,7 @@
 // - tomo-privacy fills {{STUDENT_NUMBER}} into a page only on an allowed origin and after approval, and the model
 //   only ever sees the placeholder; another origin is refused;
 // - the campussquare skill's browser_console extraction works on a portal-like fixture page.
-// Runs only where Chrome and the dev agent-browser exist (scripts/dev-hermes.sh; Tomo's own install, no Hermes Chromium).
+// Runs only where Chrome exists (agent-browser comes with the test engine in .dev/; Tomo's own install, no Hermes Chromium).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,7 +16,7 @@ import { agentBrowserBinary, agentBrowserDir } from '../../src/main/engine/agent
 import { HermesClient } from '../../src/main/hermes/client'
 import { buildHermesEnv } from '../../src/main/hermes/env'
 import { HermesProcess } from '../../src/main/hermes/process'
-import { devRuntime } from '../../src/main/hermes/runtime'
+import { devRuntime, devToolsDir } from '../../src/main/hermes/runtime'
 import { installPack } from '../../src/main/pack/pack'
 import { writeProfile } from '../../src/main/setup/profile'
 import { Masker } from '../../src/shared/privacy/masker'
@@ -27,7 +27,7 @@ import { startPortal } from '../fixtures/portal/server.mjs'
 import { repoRoot } from '../helpers/hermes'
 import { removeDir } from '../helpers/remove-dir.mjs'
 
-const devTools = join(repoRoot, '.dev', 'home', 'tools')
+const devTools = devToolsDir(repoRoot)
 const chrome = findBrowsers(process.platform, process.env.HOME ?? '', process.env)[0]
 const ready = !!chrome && existsSync(agentBrowserBinary(devTools))
 const extractMd = join(repoRoot, 'tomo-packs/packs/shonan-it/skills/campussquare/references/extract.md')

@@ -11,7 +11,7 @@ import { agentBrowserBinary, agentBrowserDir } from '../../src/main/engine/agent
 import { HermesClient, type TurnEvent } from '../../src/main/hermes/client'
 import { buildHermesEnv } from '../../src/main/hermes/env'
 import { HermesProcess } from '../../src/main/hermes/process'
-import { devRuntime } from '../../src/main/hermes/runtime'
+import { devRuntime, devToolsDir } from '../../src/main/hermes/runtime'
 import { installPack } from '../../src/main/pack/pack'
 import { writeProfile } from '../../src/main/setup/profile'
 import { Masker } from '../../src/shared/privacy/masker'
@@ -20,7 +20,7 @@ import { startPortal } from '../fixtures/portal/server.mjs'
 import { repoRoot } from '../helpers/hermes'
 import { removeDir } from '../helpers/remove-dir.mjs'
 
-const devTools = join(repoRoot, '.dev', 'home', 'tools')
+const devTools = devToolsDir(repoRoot)
 const chrome = findBrowsers(process.platform, process.env.HOME ?? '', process.env)[0]
 const enabled = !!process.env.TOMO_REAL_MODEL && !!process.env.OPENAI_API_KEY && !!chrome && existsSync(agentBrowserBinary(devTools))
 

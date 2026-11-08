@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 
 // Variables the gateway inherits from Tomo's own environment. Everything else (including any API keys the user
@@ -64,6 +65,12 @@ export function buildHermesEnv(input: HermesEnvInput): Record<string, string> {
     env[name] = value
   }
   if (input.folders?.downloads) env.TOMO_DOWNLOADS = input.folders.downloads
+  // The agent's working folder (terminal commands, and where Hermes looks for project files such as AGENTS.md): Tomo's
+  // scratch folder, never the folder Hermes was started in (its own source tree, with its contributor AGENTS.md, or —
+  // in development — inside Tomo's repository). Hermes honours only an existing folder.
+  const work = input.folders?.downloads ?? join(input.hermesHome, 'work')
+  try { mkdirSync(work, { recursive: true }) } catch { /* Hermes then falls back to its launch folder */ }
+  env.TERMINAL_CWD = work
   if (input.folders?.documents) env.TOMO_DOCUMENTS = input.folders.documents
   if (input.privatePayload !== undefined) env.TOMO_PRIVATE = input.privatePayload
   return env

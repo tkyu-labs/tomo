@@ -46,17 +46,16 @@ The first start walks through privacy, the AI service, the school pack and a few
 
 ## Development
 
-Requirements: Node.js 22+, [uv](https://docs.astral.sh/uv/), Git.
+Requirements: Node.js 22+, Git.
 
 ```sh
-scripts/dev-hermes.sh          # pinned Hermes in .dev/ (isolated from any ~/.hermes)
 source scripts/dev-env.sh      # project-local caches and HERMES_HOME
 npm install
-npm run dev                    # start the app
+npm run dev                    # start the app (it installs the pinned Hermes into .dev/engine, isolated from any ~/.hermes)
 npm test && npm run typecheck && npm run lint
 ```
 
-Windows (cmd): `scripts\dev-hermes.cmd`, then `npm ci`, `node node_modules\electron\install.js` and `scripts\dev.cmd`
+Windows (cmd): `npm ci`, `node node_modules\electron\install.js`, then `scripts\dev.cmd`
 (details in `BUILDING.md`).
 
 Everything for development (Hermes checkout, Python environment, data, caches) lives in `.dev/`, which is not

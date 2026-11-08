@@ -17,15 +17,21 @@ above.
 
 ## Common steps
 
-Requirements: Node.js 22+, [uv](https://docs.astral.sh/uv/), Git (on Windows: Git for Windows; the shell scripts run
-in Git Bash, or use the `.cmd` twins below in cmd).
+Requirements: Node.js 22+, Git (on Windows: Git for Windows; the shell scripts run in Git Bash, or use the `.cmd`
+twins below in cmd).
 
 ```sh
-scripts/dev-hermes.sh             # pinned Hermes + Python in .dev/
 source scripts/dev-env.sh         # project-local caches (Git Bash on Windows)
 npm install
+npm run dev                       # the app installs the AI engine into .dev/engine itself, as an installed app does
 npm test && npm run typecheck && npm run lint
 ```
+
+Development handles the engine exactly like an installed app (`src/main/engine/installer.ts`): the first start
+installs it (from the mirror's bundle) with progress in the window, a pin change shows the update screen, a new engine
+that does not start is rolled back. The only difference is the place: `.dev/engine/` instead of Tomo's data folder.
+`npm run dev` fetches Tomo's uv into `build/uv` first when it is missing. The integration tests use the same engine
+(`test/setup/engine.ts` installs or updates it before they run); `npm run test:unit` needs none.
 
 npm 12 and later skip dependency install scripts by default, so Electron's binary is not downloaded. Run
 `node node_modules/electron/install.js` once after `npm install` (or `npm ci`).
@@ -33,14 +39,12 @@ npm 12 and later skip dependency install scripts by default, so Electron's binar
 Windows without Git Bash (cmd): the same steps with the `.cmd` scripts.
 
 ```bat
-scripts\dev-hermes.cmd          &rem pinned Hermes + Python in .dev\ (once, and after a pin change)
 npm ci
 node node_modules\electron\install.js
 scripts\dev.cmd                 &rem the .dev\ environment, then npm run dev
 ```
 
 `call scripts\dev-env.cmd` sets the environment in the current cmd window (like `source scripts/dev-env.sh`).
-`dev-hermes` takes the pinned source archive from Tomo's mirror first (GitHub second; SHA-256 checked, like the app) and also installs the browser tool (agent-browser, without Hermes' Chromium) once. `npm run dev` / `dev:indev` run it by themselves when the pin changed.
 
 Downloads go to Tomo's mirror first (`https://tomo.gakuen.ac/downloads`: app updates, the Hermes archive, tomo-packs
 `main`; the same files as on GitHub) and to GitHub when the mirror is unreachable or lacks a file

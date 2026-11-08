@@ -37,7 +37,7 @@ export const HERMES_VERSION = HERMES_PIN.tag.replace(/^v/, '')
 
 export interface ControllerOptions {
   paths: TomoPaths
-  /** A fixed engine (development: .dev/hermes-venv). Without it, `engine` installs Hermes into Tomo's folder. */
+  /** A fixed engine (tests). Without it, `engine` installs Hermes (app: Tomo's folder; development: .dev/engine). */
   runtime?: HermesRuntime
   engine?: EngineInstaller
   encryptor: Encryptor
@@ -45,7 +45,7 @@ export interface ControllerOptions {
   remotePacks?: () => Promise<string>
   /** Folder holding Tomo's Hermes plugins (`plugins/tomo-privacy`, …). */
   pluginsDir: string
-  /** Hermes tool runtime (agent-browser, …); default `<hermesHome>/tools`. Development reuses `.dev/home/tools`. */
+  /** Hermes tool runtime (agent-browser, …); default `<hermesHome>/tools` (tests share development's). */
   runtimeDir?: string
   /** engine-helpers folder (ChatGPT sign-in). */
   helpersDir?: string

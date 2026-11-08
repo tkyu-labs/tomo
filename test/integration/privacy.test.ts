@@ -84,6 +84,16 @@ describe('tomo-privacy end to end', () => {
     for (const r of stub.requests) expect(leaks(r.raw)).toBe(false)
   })
 
+  it('never gives the model project files from the folder Hermes runs in (its own or Tomo\u2019s AGENTS.md)', () => {
+    // Hermes loads AGENTS.md / CLAUDE.md of its working folder into the system prompt; Tomo sets that folder
+    // (TERMINAL_CWD) to its own scratch folder
+    expect(stub.requests.length).toBeGreaterThan(0)
+    for (const r of stub.requests) {
+      expect(r.raw).not.toContain('Hermes Agent - Development Guide')
+      expect(r.raw).not.toContain('guide for contributors and coding agents')
+    }
+  })
+
   it('never stored a real identifier in Hermes state', () => {
     const files: string[] = []
     const walk = (d: string) => { for (const n of readdirSync(d, { withFileTypes: true })) { const p = join(d, n.name); if (n.isDirectory()) walk(p); else files.push(p) } }

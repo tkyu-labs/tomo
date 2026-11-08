@@ -1,8 +1,8 @@
 // M0 check: start the pinned Hermes gateway over stdio with Tomo's isolation variables, wait for
 // gateway.ready, send `ping`, then verify nothing was written to the (temporary) home directory, i.e.
-// no ~/.hermes or ~/.local/state/hermes. Usage: node scripts/dev-gateway-check.mjs (after dev-hermes.sh)
+// no ~/.hermes or ~/.local/state/hermes. Usage: node scripts/dev-gateway-check.mjs (after the engine is in .dev/engine)
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -21,9 +21,12 @@ const env = {
   UV_PYTHON_INSTALL_DIR: join(dev, 'python'),
   TMPDIR: process.env.TMPDIR,
 }
-const python = process.platform === 'win32' ? join(dev, 'hermes-venv', 'Scripts', 'python.exe') : join(dev, 'hermes-venv', 'bin', 'python')
+// the engine in use in .dev/engine (installed.json, as written by the app's installer)
+const marker = JSON.parse(readFileSync(join(dev, 'engine', 'installed.json'), 'utf8'))
+const folder = join(dev, 'engine', marker.dir ?? '')
+const python = process.platform === 'win32' ? join(folder, 'venv', 'Scripts', 'python.exe') : join(folder, 'venv', 'bin', 'python')
 const proc = spawn(python, ['-m', 'tui_gateway.entry'], {
-  cwd: join(dev, 'hermes-src'), env, stdio: ['pipe', 'pipe', 'pipe'],
+  cwd: join(folder, 'hermes-src'), env, stdio: ['pipe', 'pipe', 'pipe'],
 })
 let buf = '', stderr = ''
 const fail = (msg) => { console.error('FAIL', msg, stderr.slice(-2000)); proc.kill(); process.exit(1) }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AppController } from '../../src/main/app/controller'
-import { devRuntime } from '../../src/main/hermes/runtime'
+import { devRuntime, devToolsDir } from '../../src/main/hermes/runtime'
 import { tomoPaths } from '../../src/main/paths'
 import { SKIPPED_NOTE } from '../../src/shared/pack/hatch'
 // @ts-expect-error plain JS test helper
@@ -27,7 +27,7 @@ beforeAll(async () => {
     encryptor: { isAvailable: () => true, encrypt: (s) => xor(Buffer.from(s)), decrypt: (b) => xor(b).toString() },
     remotePacks: async () => join(repoRoot, 'test/fixtures/packs'), // stands in for tomo-packs main
     pluginsDir: join(repoRoot, 'plugins'),
-    runtimeDir: join(repoRoot, '.dev', 'home', 'tools'),
+    runtimeDir: devToolsDir(repoRoot),
     baseEnv: { PATH: process.env.PATH, HOME: join(dir, 'home'), TMPDIR: process.env.TMPDIR },
     emit: { chat: () => {}, request: () => {}, setupTask: () => {}, engineState: () => {} },
   })

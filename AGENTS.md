@@ -67,10 +67,9 @@ renderer (React)  ⇄  preload (window.tomo, typed IPC)  ⇄  main (Node)  ⇄  
 ## Working on the code
 
 ```sh
-scripts/dev-hermes.sh            # pinned Hermes + Python in .dev/ (npm run dev also runs it when the pin changed)
-source scripts/dev-env.sh        # project-local caches and HERMES_HOME (Windows cmd: scripts\dev-hermes.cmd, scripts\dev.cmd)
+source scripts/dev-env.sh        # project-local caches and HERMES_HOME (Windows cmd: scripts\dev.cmd)
 npm install                      # npm 12+: then run `node node_modules/electron/install.js`
-npm run dev
+npm run dev                      # installs/updates the engine in .dev/engine like the app (progress, update screen)
 npm run typecheck && npm run lint && npm test && npm run test:py
 npm run test:e2e                 # builds, then drives the real app (smoke, window, dialogs, first run)
 ```

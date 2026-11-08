@@ -35,6 +35,10 @@ export interface EngineProgress { stage: EngineStage; percent: number; detail?: 
 
 export interface EngineInstallerOptions {
   dataDir: string
+  /** Where engines go (default <dataDir>/engine; development: always <repo>/.dev/tomo-data/engine). */
+  engineDir?: string
+  /** Hermes' tool folder (agent-browser, Git; default <hermesHome>/tools). */
+  toolsDir?: string
   hermesHome: string
   /** The uv binary that ships with Tomo. */
   uv: string
@@ -87,7 +91,7 @@ export class EngineInstaller {
   bundleError?: string
 
   constructor(private readonly opts: EngineInstallerOptions) {
-    this.dir = join(opts.dataDir, 'engine')
+    this.dir = opts.engineDir ?? join(opts.dataDir, 'engine')
     this.platform = opts.platform ?? process.platform
     this.arch = opts.arch ?? process.arch
     this.pin = opts.pin ?? HERMES_PIN
@@ -191,7 +195,7 @@ export class EngineInstaller {
 
   private env(folder: string): Record<string, string> {
     return {
-      ...buildHermesEnv({ base: this.opts.baseEnv, hermesHome: this.opts.hermesHome, cacheDir: join(this.opts.dataDir, 'cache') }),
+      ...buildHermesEnv({ base: this.opts.baseEnv, hermesHome: this.opts.hermesHome, runtimeDir: this.opts.toolsDir, cacheDir: join(this.opts.dataDir, 'cache') }),
       UV_PYTHON_INSTALL_DIR: join(this.dir, 'python'),
       UV_PROJECT_ENVIRONMENT: join(folder, 'venv'),
       UV_PYTHON_PREFERENCE: 'only-managed', // never pick up a Python the user installed
@@ -223,7 +227,7 @@ export class EngineInstaller {
 
     // 4. tools: the browser runtime and, on Windows, Git Bash for the terminal tool (90–100 %)
     report({ stage: 'browser', percent: 90 })
-    const tools = join(this.opts.hermesHome, 'tools')
+    const tools = (this.opts.toolsDir ?? join(this.opts.hermesHome, 'tools'))
     for (const pkg of enginePmPackages(this.platform, this.pin)) {
       if (pkg.startsWith('agent-browser@')) {
         // without it Tomo still works (only web tasks are off); a later start tries again
@@ -310,7 +314,7 @@ export class EngineInstaller {
   /** agent-browser and the package manager's tools (Git on Windows) from the bundle, unless already there. */
   private placeBundledTools(from: string): void {
     if (!existsSync(from)) return
-    const tools = join(this.opts.hermesHome, 'tools')
+    const tools = (this.opts.toolsDir ?? join(this.opts.hermesHome, 'tools'))
     mkdirSync(tools, { recursive: true })
     const exe = this.platform === 'win32' ? 'agent-browser.exe' : 'agent-browser'
     if (existsSync(join(from, exe)) && !existsSync(agentBrowserBinary(tools, this.platform, this.pin))) {
@@ -388,6 +392,14 @@ export class EngineInstaller {
     rmSync(tmp, { recursive: true, force: true })
     rmSync(archive, { force: true })
   }
+}
+
+/** The engine in use in an engine folder (development and tests: <repo>/.dev/engine), from its installed.json. */
+export function installedRuntime(engineDir: string, platform: NodeJS.Platform = process.platform): HermesRuntime {
+  let dir = ''
+  try { dir = (JSON.parse(readFileSync(join(engineDir, 'installed.json'), 'utf8')) as EngineMarker).dir ?? '' } catch { /* not installed yet */ }
+  const folder = dir ? join(engineDir, dir) : engineDir
+  return { python: platform === 'win32' ? join(folder, 'venv', 'Scripts', 'python.exe') : join(folder, 'venv', 'bin', 'python'), root: join(folder, 'hermes-src') }
 }
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))

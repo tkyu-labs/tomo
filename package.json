@@ -8,7 +8,9 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
+    "predev": "node scripts/check-dev-engine.mjs",
     "dev": "electron-vite dev",
+    "predev:indev": "node scripts/check-dev-engine.mjs",
     "dev:indev": "node scripts/dev-indev.mjs",
     "build": "electron-vite build",
     "start": "electron-vite preview",

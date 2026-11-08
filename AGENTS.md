@@ -67,7 +67,7 @@ renderer (React)  ⇄  preload (window.tomo, typed IPC)  ⇄  main (Node)  ⇄  
 ## Working on the code
 
 ```sh
-scripts/dev-hermes.sh            # pinned Hermes + Python in .dev/ (once, and after a pin change)
+scripts/dev-hermes.sh            # pinned Hermes + Python in .dev/ (npm run dev also runs it when the pin changed)
 source scripts/dev-env.sh        # project-local caches and HERMES_HOME (Windows cmd: scripts\dev-hermes.cmd, scripts\dev.cmd)
 npm install                      # npm 12+: then run `node node_modules/electron/install.js`
 npm run dev

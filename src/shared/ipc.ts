@@ -137,6 +137,8 @@ export interface AppState {
   hatchPending: boolean
   /** Reading the pack's personal data (grades, …), decided once; null: the pack reads none. */
   personalConsent: 'granted' | 'refused' | 'ask' | null
+  /** Tomo's browser window closes after this many idle minutes. */
+  browserIdleMinutes: number
   /** Windows portable build: the secret store is protected by the student's password, entered at every start. */
   portable: { enabled: boolean; hasPassword: boolean; unlocked: boolean }
 }
@@ -250,6 +252,8 @@ export interface TomoApi {
   userMemory(target?: MemoryTarget): Promise<string[]>
   /** The memory entries the first-run questions wrote (Memory marks them "From first-run setup"). */
   setupMemory(): Promise<string[]>
+  /** How long Tomo's browser window stays open when idle (minutes: 1, 2, 5, 10, 30). */
+  setBrowserIdle(minutes: number): Promise<void>
   /** Replace a memory file's entries (edited on screen with real values; stored as placeholders). Returns what was stored. */
   saveMemory(target: MemoryTarget, entries: string[]): Promise<string[]>
   restartEngine(): Promise<void>
@@ -320,6 +324,7 @@ export const IPC = {
   setReasoning: 'tomo:set-reasoning',
   userMemory: 'tomo:user-memory',
   setupMemory: 'tomo:setup-memory',
+  setBrowserIdle: 'tomo:set-browser-idle',
   identities: 'tomo:identities',
   setIdentity: 'tomo:set-identity',
   addPersonal: 'tomo:add-personal',

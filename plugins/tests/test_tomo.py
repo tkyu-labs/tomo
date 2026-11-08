@@ -24,3 +24,25 @@ def test_answer_mode_from_file(tmp_path, monkeypatch):
     assert "information chain" in tomo.pre_llm_call()["context"]
     (tmp_path / "tomo" / "answer-mode.json").write_text('{"mode": "nonsense"}')
     assert "direct answer" in tomo.pre_llm_call()["context"]
+
+
+def test_browser_close_closes_only_this_chats_browser(monkeypatch):
+    import sys
+    import threading
+    import types
+
+    closed = []
+    bt = types.SimpleNamespace(
+        _cleanup_lock=threading.Lock(),
+        _active_sessions={"chat-a": {}, "chat-a::local": {}, "chat-b": {}},
+        _bare_task_id_for_session_key=lambda k: k.split("::")[0],
+    )
+    lifecycle = types.SimpleNamespace(cleanup_browser=closed.append)
+    monkeypatch.setitem(sys.modules, "tools", types.SimpleNamespace(browser_tool=bt))
+    monkeypatch.setitem(sys.modules, "tools.browser_tool", bt)
+    monkeypatch.setitem(sys.modules, "tools.browser_tool_lifecycle", lifecycle)
+
+    assert "Closed" in tomo.tomo_browser_close({}, task_id="chat-a")
+    assert closed == ["chat-a"]
+    assert "No browser" in tomo.tomo_browser_close({}, task_id="chat-c")
+    assert closed == ["chat-a"]

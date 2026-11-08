@@ -5,6 +5,7 @@
 //   only ever sees the placeholder; another origin is refused;
 // - the campussquare skill's browser_console extraction works on a portal-like fixture page.
 // Runs only where Chrome and the dev agent-browser exist (scripts/dev-hermes.sh + `hermes pm install agent-browser`).
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -142,6 +143,20 @@ describe.skipIf(!ready)('browser (Chrome, headed, Tomo profile)', () => {
     expect(approvals.length).toBe(before + 1)
     expect(results.join('\n')).toContain('情報リテラシー')
   }, 300_000)
+
+  it('tomo_browser_close closes this chat\u2019s browser window (all its tabs); sign-ins stay in the profile', async () => {
+    const chromeOnProfile = () => process.platform === 'win32' ? null
+      : execFileSync('ps', ['-axo', 'command'], { encoding: 'utf8' }).split('\n').some((l) => l.includes(join(dir, 'browser-profile')) && !l.includes('agent-browser'))
+    const results = await run([
+      { tool: 'browser_navigate', args: { url: `${portal.base}/form` } },
+      { tool: 'tomo_browser_close', args: {} },
+      { tool: 'tomo_browser_close', args: {} },
+    ])
+    const out = results.join('\n')
+    expect(out).toContain('Closed the browser window')
+    expect(out).toContain('No browser window is open')
+    if (process.platform !== 'win32') expect(chromeOnProfile()).toBe(false)
+  }, 240_000)
 
   it('keeps the profile (cookie) across an engine restart', async () => {
     await run([{ tool: 'browser_navigate', args: { url: `${portal.base}/set` } }])

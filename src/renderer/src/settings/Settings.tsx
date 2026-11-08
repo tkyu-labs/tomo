@@ -78,6 +78,30 @@ export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: 
           </div>
         </section>
 
+        <section className="settings-section" data-testid="browser-settings">
+          <h2>{c("Tomo's browser", 'Tomo 的浏览器', 'Tomo のブラウザ')}</h2>
+          <p className="identity-note">{c(
+            'When a question needs a website (your school portal, for example), Tomo opens its own browser window. It is separate from your own browser: your bookmarks, history and saved logins stay where they are, and what you sign in to here stays in Tomo. You can watch everything Tomo does in it.',
+            '问题需要用到网站（例如学校门户）时，Tomo 会打开它自己的浏览器窗口。它和你自己的浏览器是分开的：你的书签、历史记录和保存的登录都不受影响，在这里登录的账号也只留在 Tomo 里。Tomo 在里面做的每一步你都看得见。',
+            '質問にウェブサイト（学校のポータルなど）が必要なとき、Tomo は専用のブラウザウィンドウを開きます。あなたのブラウザとは別のものです。ブックマーク、履歴、保存したログインはそのままで、ここでのログインは Tomo の中だけに残ります。Tomo の操作はすべてこのウィンドウで見られます。',
+          )}</p>
+          <div className="setting-row">
+            <div>
+              <strong>{c('Close the window when unused for', '浏览器窗口闲置多久后自动关闭', '使っていないウィンドウを閉じるまで')}</strong>
+              <span>{c(
+                'When nothing happens in it for this long, Tomo closes its browser window by itself; that is why it may disappear while you look at it. Your sign-ins are kept for next time. Applies from your next question.',
+                '窗口里这么久没有任何操作，Tomo 就会自己关掉它，所以你在看的时候它也可能突然消失。登录状态会保留到下次。从下一个问题开始生效。',
+                'この時間なにも操作がないと、Tomo がブラウザウィンドウを自動で閉じます。見ている途中で消えることがあるのはこのためです。ログイン状態は次回まで残ります。次の質問から反映されます。',
+              )}</span>
+            </div>
+            <select className="setting-value setting-select" data-testid="browser-idle" disabled={!!busy} value={state.browserIdleMinutes}
+              onChange={(e) => void run('browser-idle', () => window.tomo.setBrowserIdle(Number(e.target.value)), c('Saved', '已保存', '保存しました'))}
+              aria-label={c('Close the window when unused for', '浏览器窗口闲置多久后自动关闭', '使っていないウィンドウを閉じるまで')}>
+              {[1, 2, 5, 10, 30].map((m) => <option key={m} value={m}>{c(`${m} min`, `${m} 分钟`, `${m} 分`)}</option>)}
+            </select>
+          </div>
+        </section>
+
         <ModelSettings state={state} busy={busy} run={run} />
 
         <PackSettings state={state} busy={busy} run={run} reviewOpen={packReview} onReview={onPackReview} />

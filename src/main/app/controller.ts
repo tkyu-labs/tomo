@@ -86,6 +86,10 @@ function namePartsOf(e: IdentifierEntry | undefined, aliases: string[] = ['name'
   return Object.fromEntries(aliases.map((a, i) => [a, e?.values[i] ?? '']))
 }
 
+/** Minutes the student can pick for Tomo's browser window (Settings → Browser). */
+export const BROWSER_IDLE_CHOICES = [1, 2, 5, 10, 30]
+const browserIdleSeconds = (s: Settings) => (s.browserIdleMinutes ?? 2) * 60
+
 export class AppController {
   readonly settings: SettingsFile
   readonly secrets: SecretStore
@@ -165,10 +169,21 @@ export class AppController {
       answerMode: s.answerMode,
       packUpdate: { ...this.packUpdater.state, mode: s.packUpdateMode ?? 'auto' },
       hatchPending: !!s.hatchPending,
+      browserIdleMinutes: s.browserIdleMinutes ?? 2,
       personalConsent: pack?.manifest.permissions.personal_origins?.length ? personalConsent(pack, s.answers, s.personalConsent) : null,
       migration: this.migration,
       portable: this.opts.portableKey ? { enabled: true, hasPassword: this.opts.portableKey.hasPassword(), unlocked: this.opts.portableKey.unlocked() } : { enabled: false, hasPassword: false, unlocked: true },
     }
+  }
+
+  /** Settings → Browser: how long Tomo's browser window stays open when nothing happens in it (Hermes' idle janitor). */
+  async setBrowserIdle(minutes: number): Promise<void> {
+    if (!BROWSER_IDLE_CHOICES.includes(minutes)) throw new Error(`not a choice: ${minutes}`)
+    this.settings.update((s) => { s.browserIdleMinutes = minutes })
+    const s = this.settings.read()
+    if (!s.setupDone || !s.provider) return
+    writeConfig(this.opts.paths.hermesHome, s.provider, fallbackSelection(s), this.installedPack(s), browserIdleSeconds(s))
+    await this.reloadEngineWhenIdle() // read once when the engine starts
   }
 
   setPrefs(prefs: Partial<Prefs>): void {
@@ -404,7 +419,7 @@ export class AppController {
   private async applyProviders(): Promise<void> {
     const s = this.settings.read()
     if (!s.setupDone || !s.provider) return
-    writeConfig(this.opts.paths.hermesHome, s.provider, fallbackSelection(s), this.installedPack(s))
+    writeConfig(this.opts.paths.hermesHome, s.provider, fallbackSelection(s), this.installedPack(s), browserIdleSeconds(s))
     if (this.hermes && this.hermes.state !== 'stopped') await this.startEngine(true)
   }
 
@@ -501,7 +516,7 @@ export class AppController {
     const s = this.settings.read()
     const pack = this.installedPack(s)
     const full = this.profileAnswers(answers)
-    const res = writeProfile({ hermesHome: this.opts.paths.hermesHome, pluginsSourceDir: this.opts.pluginsDir, pack, provider: s.provider!, fallback: fallbackSelection(s), answers: full, answerMode: s.answerMode, locale: s.prefs.locale })
+    const res = writeProfile({ hermesHome: this.opts.paths.hermesHome, pluginsSourceDir: this.opts.pluginsDir, pack, provider: s.provider!, fallback: fallbackSelection(s), answers: full, answerMode: s.answerMode, locale: s.prefs.locale, browserIdleSeconds: browserIdleSeconds(s) })
     return `${res.userMdEntries.length} entries · ${res.identifiers.map((i) => `{{${i.name}}}`).join(', ') || 'no identifiers'}`
   }
 
@@ -826,7 +841,7 @@ export class AppController {
     })
     if (level === 'default') {
       const s = this.settings.read()
-      writeConfig(this.opts.paths.hermesHome, s.provider!, fallbackSelection(s), this.installedPack(s))
+      writeConfig(this.opts.paths.hermesHome, s.provider!, fallbackSelection(s), this.installedPack(s), browserIdleSeconds(s))
     }
   }
 

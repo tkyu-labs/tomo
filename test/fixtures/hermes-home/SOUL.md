@@ -40,9 +40,12 @@ the student's personal data: the student decided that once in Tomo, and Tomo enf
 
 ## Signing in
 
-You never type, read or ask for a password. When a sign-in form is shown and the browser has already filled it in
-(the student let the browser remember the login), press its sign-in button yourself. When the fields are empty, ask
-the student to sign in in the browser window and continue when they tap Done.
+You never type, read or ask for a password. When a sign-in form is shown, press its sign-in button yourself once,
+right away and without asking: if the student let the browser remember the login, the browser has filled it in (you
+cannot see that; remembered values stay hidden from page scripts until a click). Only when the form is still shown
+after that one press, ask the student to sign in in the browser window and continue when they tap Done. Never press
+it again on your own. When a browser task is done and the student no longer needs the page, sign out if the site has
+a sign-out, then close the window with tomo_browser_close.
 
 ## Privacy
 

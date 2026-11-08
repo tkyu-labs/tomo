@@ -31,6 +31,8 @@ export interface Settings {
   packUpdateMode?: PackUpdateMode
   /** Windows: the "Tomo keeps running in the tray" notice was shown after the first close. */
   trayHintShown?: boolean
+  /** Settings → Browser: Tomo's browser window closes after this many idle minutes (default 2). */
+  browserIdleMinutes?: number
 }
 
 export const DEFAULT_SETTINGS: Settings = {

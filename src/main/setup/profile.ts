@@ -23,6 +23,7 @@ export interface ProfileInput {
   answerMode?: AnswerMode
   /** App language: USER.md's default reply language when the Hatch did not set one. */
   locale?: Lang
+  browserIdleSeconds?: number
 }
 
 export interface ProfileResult {
@@ -39,7 +40,7 @@ export function writeProfile(input: ProfileInput): ProfileResult {
   writeHermesHome(
     input.hermesHome,
     {
-      config: renderHermesConfig({ provider: input.provider, fallback: input.fallback, packSkillsDir: input.pack?.skillsDir, plugins: TOMO_PLUGINS }),
+      config: renderHermesConfig({ provider: input.provider, fallback: input.fallback, packSkillsDir: input.pack?.skillsDir, plugins: TOMO_PLUGINS, browserIdleSeconds: input.browserIdleSeconds }),
       soul: buildSoul({ pack: input.pack, placeholderNames: placeholderNames(identifiers) }),
       userMd: renderUserMd(userMdEntries),
     },
@@ -51,9 +52,9 @@ export function writeProfile(input: ProfileInput): ProfileResult {
 }
 
 /** Settings → Model & usage: config.yaml for another provider in use or fallback (applies on the next engine start). */
-export function writeConfig(hermesHome: string, provider: ProviderSelection, fallback: ProviderSelection | undefined, pack?: LoadedPack): void {
+export function writeConfig(hermesHome: string, provider: ProviderSelection, fallback: ProviderSelection | undefined, pack?: LoadedPack, browserIdleSeconds?: number): void {
   mkdirSync(hermesHome, { recursive: true })
-  writeFileSync(join(hermesHome, 'config.yaml'), renderHermesConfig({ provider, fallback, packSkillsDir: pack?.skillsDir, plugins: TOMO_PLUGINS }), { mode: 0o600 })
+  writeFileSync(join(hermesHome, 'config.yaml'), renderHermesConfig({ provider, fallback, packSkillsDir: pack?.skillsDir, plugins: TOMO_PLUGINS, browserIdleSeconds }), { mode: 0o600 })
 }
 
 /** Engine start: Tomo's plugins and SOUL.md as this app version ships them (see refreshTomoFiles). */

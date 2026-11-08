@@ -8,6 +8,8 @@ export interface ConfigInput {
   /** Installed pack's skills folder (absolute). */
   packSkillsDir?: string
   plugins?: string[]
+  /** Close Tomo's browser after this many idle seconds (Settings → Browser; Hermes' floor is 30). Default 120. */
+  browserIdleSeconds?: number
 }
 
 // Only what a student assistant needs; no code execution (Hermes issue #139062), no subagents, cron, kanban,
@@ -50,6 +52,8 @@ export function buildHermesConfig(input: ConfigInput): Record<string, unknown> {
       backend: 'off', // step-wise browser_* tools; Browser Use mode (browser_exec) bypasses argument masking
       headed: true, // the student sees the window and signs in themselves
       restrict_evaluate: false, // pack skills read pages with browser_console expressions
+      // headed sessions are not closed at the end of a turn; Hermes' idle janitor closes them after this long
+      inactivity_timeout: input.browserIdleSeconds ?? 120,
     },
     // No password managers: the agent never fills logins.
     vault: { onepassword: { enabled: false }, bitwarden: { enabled: false } },

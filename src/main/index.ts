@@ -240,6 +240,7 @@ handle(IPC.setPackUpdateMode, (m: PackUpdateMode) => controller.setPackUpdateMod
 handle(IPC.setReasoning, (l: Parameters<AppController['setReasoning']>[0]) => controller.setReasoning(l))
 handle(IPC.userMemory, (target?: MemoryTarget) => controller.userMemory(target))
 handle(IPC.setupMemory, () => controller.setupMemory())
+handle(IPC.setBrowserIdle, (minutes: number) => controller.setBrowserIdle(minutes))
 handle(IPC.gakuenUsage, () => controller.gakuenUsage())
 handle(IPC.identities, () => controller.identities())
 handle(IPC.setIdentity, (id: string, value: string | Record<string, string>) => controller.setIdentity(id, value))

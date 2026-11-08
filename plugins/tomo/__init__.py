@@ -7,6 +7,9 @@
   `$HERMES_HOME/tomo/answer-mode.json` on every turn and injected through `pre_llm_call`.
 * One browser at a time: Tomo's browser profile can be held by one Chrome only, so a chat that uses the browser
   first closes the browser sessions of other chats (`browser_single_owner` middleware).
+* `tomo_browser_close()` closes this chat's browser window (every tab it opened) when a task is done, e.g. after
+  signing out of the portal. Hermes has no such tool, and it leaves a visible (headed) browser open until its idle
+  timeout (`browser.inactivity_timeout`, Settings → Tomo's browser). Sign-ins stay in the profile.
 """
 
 from __future__ import annotations
@@ -134,7 +137,32 @@ def browser_single_owner(tool_name: str = "", args: Any = None, next_call=None, 
     return next_call(args)
 
 
+CLOSE_SCHEMA = {
+    "name": "tomo_browser_close",
+    "description": (
+        "Close Tomo's browser window for this chat, with every tab it opened. Call it when a browser task is done "
+        "(for example after signing out of a portal) and the student does not need the page any more; keep it open "
+        "when the student wants to look at the page. Sign-ins are kept for next time."
+    ),
+    "parameters": {"type": "object", "properties": {}},
+}
+
+
+def tomo_browser_close(args: dict[str, Any] | None = None, task_id: str = "", **_: Any) -> str:
+    from tools import browser_tool as bt  # Hermes, imported lazily
+    from tools.browser_tool_lifecycle import cleanup_browser
+
+    with bt._cleanup_lock:
+        keys = [k for k, info in bt._active_sessions.items()
+                if ((info or {}).get("owner_task_id") or bt._bare_task_id_for_session_key(k)) == task_id]
+    if not task_id or not keys:
+        return json.dumps({"result": "No browser window is open for this chat."})
+    cleanup_browser(task_id)
+    return json.dumps({"result": "Closed the browser window. Do not open it again unless the student asks for something new."})
+
+
 def register(ctx: Any) -> None:
     ctx.register_tool("tomo_card", "tomo", SCHEMA, tomo_card, description=SCHEMA["description"], emoji="🗂")
+    ctx.register_tool("tomo_browser_close", "tomo", CLOSE_SCHEMA, tomo_browser_close, description=CLOSE_SCHEMA["description"], emoji="🧹")
     ctx.register_hook("pre_llm_call", pre_llm_call)
     ctx.register_middleware("tool_execution", browser_single_owner)

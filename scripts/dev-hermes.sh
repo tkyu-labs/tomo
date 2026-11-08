@@ -29,7 +29,8 @@ nous:
 YAML
 fi
 
-( cd "$HERMES_SRC" && uv sync --frozen --python "$HERMES_PYTHON" --no-dev --extra ddgs -q ) # extras: src/main/engine/installer.ts ENGINE_EXTRAS
+echo "Installing Python and Hermes' packages (uv sync; the first time takes a few minutes)..."
+( cd "$HERMES_SRC" && uv sync --frozen --python "$HERMES_PYTHON" --no-dev --extra ddgs ) # extras: src/main/engine/installer.ts ENGINE_EXTRAS
 py="$HERMES_VENV/bin/python"; [ -x "$py" ] || py="$HERMES_VENV/Scripts/python.exe" # macOS / Windows
 ( cd "$HERMES_SRC" && "$py" -c "import tui_gateway.entry" )
 # The browser runtime (agent-browser) in the development tools folder, without Hermes' own Chromium; once.

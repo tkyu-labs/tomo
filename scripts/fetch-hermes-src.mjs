@@ -38,6 +38,7 @@ for (const url of urls) {
   }
 }
 if (!archive) throw new Error('could not download the Hermes source')
+console.log('Unpacking the source (replacing the old one)...')
 const tmp = mkdtempSync(join(dirname(src), 'hermes-src-'))
 writeFileSync(join(tmp, 'src.tar.gz'), archive)
 execFileSync(process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-xzf', join(tmp, 'src.tar.gz'), '-C', tmp])

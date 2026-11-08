@@ -248,6 +248,8 @@ export interface TomoApi {
   /** GakuenAI: this month's spend, estimated with OpenRouter prices (no limit: the relay's is not known) */
   gakuenUsage(): Promise<UsageSummary>
   userMemory(target?: MemoryTarget): Promise<string[]>
+  /** The memory entries the first-run questions wrote (Memory marks them "From first-run setup"). */
+  setupMemory(): Promise<string[]>
   /** Replace a memory file's entries (edited on screen with real values; stored as placeholders). Returns what was stored. */
   saveMemory(target: MemoryTarget, entries: string[]): Promise<string[]>
   restartEngine(): Promise<void>
@@ -317,6 +319,7 @@ export const IPC = {
   setFallback: 'tomo:set-fallback',
   setReasoning: 'tomo:set-reasoning',
   userMemory: 'tomo:user-memory',
+  setupMemory: 'tomo:setup-memory',
   identities: 'tomo:identities',
   setIdentity: 'tomo:set-identity',
   addPersonal: 'tomo:add-personal',

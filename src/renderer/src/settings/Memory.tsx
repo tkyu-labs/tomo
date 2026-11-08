@@ -30,7 +30,9 @@ export function Memory({ values, onIdentityChange }: { values: Record<string, st
   const [notes, setNotes] = useState<string[] | null>(null)
   const [forget, setForget] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [fromSetup, setFromSetup] = useState<string[]>([])
   useEffect(() => {
+    void window.tomo.setupMemory().then(setFromSetup)
     void window.tomo.userMemory('user').then(setUser)
     void window.tomo.userMemory('notes').then(setNotes)
   }, [])
@@ -55,7 +57,7 @@ export function Memory({ values, onIdentityChange }: { values: Record<string, st
       <div className="page-body">
         {saved && <p className="hatch-note" data-testid="memory-saved"><Icon name="check" size={13} /> {c('Saved. It applies from your next chat.', '已保存，从下一个对话开始生效。', '保存しました。次のチャットから反映されます。')}</p>}
         <IdentitySection onChange={identityChanged} />
-        <MemorySection title={c('About you', '关于你', 'あなたについて')} target="user" entries={user} values={values} onSave={save} />
+        <MemorySection title={c('About you', '关于你', 'あなたについて')} target="user" entries={user} values={values} onSave={save} fromSetup={fromSetup} />
         <MemorySection title={c("Tomo's notes", 'Tomo 的笔记', 'Tomo のメモ')} target="notes" entries={notes} values={values} onSave={save} />
         <div className="memory-forget">
           <button className="danger-button" data-testid="memory-forget" disabled={!user?.length && !notes?.length} onClick={() => setForget(true)}>{c('Forget everything…', '全部忘记…', 'すべて忘れる…')}</button>
@@ -146,8 +148,10 @@ function IdentitySection({ onChange }: { onChange: () => void }) {
   )
 }
 
-function MemorySection({ title, target, entries, values, onSave }: {
+function MemorySection({ title, target, entries, values, onSave, fromSetup = [] }: {
   title: string; target: MemoryTarget; entries: string[] | null; values: Record<string, string>; onSave: (t: MemoryTarget, e: string[]) => Promise<void>
+  /** entries the first-run questions wrote: marked so the student sees where they came from */
+  fromSetup?: string[]
 }) {
   const c = useCopy()
   const tokens = useTokens()
@@ -173,7 +177,7 @@ function MemorySection({ title, target, entries, values, onSave }: {
                 <textarea className="catalog-search-input memory-edit" data-testid="memory-edit" value={draft} autoFocus onChange={(ev) => setDraft(ev.target.value)} />
                 {/* the line is always there (hidden when not needed): typing never moves the row */}
                 {(
-                  <p className="hatch-note" data-testid={tokens.lost(e, draft).length > 0 ? 'memory-token-lost' : undefined} style={{ visibility: tokens.lost(e, draft).length > 0 ? 'visible' : 'hidden' }}>{c('To change your name or student number, use "Name and student number" above, so Tomo keeps hiding it.', '要修改姓名或学号，请在上方的"姓名与学号"里修改，这样 Tomo 才能继续替你遮盖。', '氏名や学籍番号を変えるときは、上の「氏名と学籍番号」で変更してください。Tomo が引き続き隠せるようにするためです。')}</p>
+                  <p className="hatch-note" data-testid={tokens.lost(e, draft).length > 0 ? 'memory-token-lost' : undefined} style={{ visibility: tokens.lost(e, draft).length > 0 ? 'visible' : 'hidden' }}>{c('To change a hidden detail (name, student number, …), use "Personal details Tomo hides" above, so Tomo keeps hiding it.', '要修改被遮盖的信息（姓名、学号等），请在上方的"Tomo 替你遮盖的个人信息"里修改，这样 Tomo 才能继续替你遮盖。', '隠している情報（氏名、学籍番号など）を変えるときは、上の「Tomo が隠す個人情報」で変更してください。Tomo が引き続き隠せるようにするためです。')}</p>
                 )}
               </div>
               <div className="row-actions">
@@ -184,6 +188,7 @@ function MemorySection({ title, target, entries, values, onSave }: {
           ) : (
             <>
               <div><strong>{unmask(e, values)}</strong></div>
+              {fromSetup.includes(e) && <span className="tag-v2" data-testid="from-setup-tag">{c('From first-run setup', '来自初始化', '初期設定より')}</span>}
               {e.includes('{{') && <span className="tag-v2" data-testid="masked-tag" title={`${c('Saved as', '保存为', '保存形式')}: ${e}`}><Icon name="lock" size={12} />{c('Masked', '已遮蔽', 'マスク済み')}</span>}
               <div className="row-actions">
                 <button className="secondary" data-testid="memory-edit-open" onClick={() => { setDraft(tokens.toDraft(e)); setEditing(i) }}>{c('Edit', '修改', '編集')}</button>

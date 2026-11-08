@@ -55,6 +55,7 @@ const api: TomoApi = {
   onPackUpdate: (cb) => listen(IPC.packUpdateEvent, cb),
   setReasoning: invoke(IPC.setReasoning) as TomoApi['setReasoning'],
   userMemory: invoke(IPC.userMemory) as TomoApi['userMemory'],
+  setupMemory: invoke(IPC.setupMemory) as TomoApi['setupMemory'],
   identities: invoke(IPC.identities) as TomoApi['identities'],
   setIdentity: invoke(IPC.setIdentity) as TomoApi['setIdentity'],
   addPersonal: invoke(IPC.addPersonal) as TomoApi['addPersonal'],

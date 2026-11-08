@@ -105,7 +105,7 @@ export function Setup({ state, refresh, onDone }: { state: AppState; refresh: ()
 
   const steps = [
     c('Welcome', '欢迎', 'ようこそ'), c('Privacy', '隐私保护', 'プライバシー'), c('AI provider', 'AI 服务', 'AI サービス'),
-    c('School pack', '选择学校', '学校パック'), c('Hatch', 'Hatch 问卷', 'Hatch質問'), c('Browser', '浏览器', 'ブラウザ'),
+    c('School pack', '选择学校', '学校パック'), c('Questions', '初始化问卷', '初期設定の質問'), c('Browser', '浏览器', 'ブラウザ'),
     c('Finish', '完成设置', '仕上げ'),
   ]
 

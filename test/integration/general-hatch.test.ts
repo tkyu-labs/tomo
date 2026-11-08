@@ -53,6 +53,8 @@ describe('general Hatch (no school pack)', () => {
     expect(user).not.toContain('Mei-chan')
     expect(user).not.toContain('skipped')
     expect(ctl.displayValues()).toEqual({ PREFERRED_NAME: 'Mei-chan' })
+    // Memory marks these lines "From first-run setup"
+    expect(ctl.setupMemory()).toEqual(expect.arrayContaining(['Call the user {{PREFERRED_NAME}}.', 'Reply in Japanese unless the user writes in another language.']))
   })
 
   it('a detail the student adds is hidden like an identifier, survives the Hatch and goes when emptied', async () => {

@@ -6,7 +6,7 @@ import type {
   MigrationState, MigrationTask, PackUpdateMode, PackUpdateState, ProviderChoice, ProviderId,
   Reasoning, SessionRow, TaskUpdate,
 } from '@shared/ipc'
-import { USER_MD_SEPARATOR, identifiersFrom, renderUserMd } from '@shared/pack/hatch'
+import { USER_MD_SEPARATOR, identifiersFrom, renderUserMd, userMemoryEntries } from '@shared/pack/hatch'
 import { activeHatch } from '@shared/pack/core-hatch'
 import type { Answers, Lang } from '@shared/pack/types'
 import { Masker, displayValues, placeholderLabels, placeholderNames, type IdentifierEntry } from '@shared/privacy/masker'
@@ -473,7 +473,17 @@ export class AppController {
     this.packUpdater.state = { checking: false }
   }
 
-  private writeProfile(answers?: Answers): string {
+  /**
+   * The USER.md entries the first-run questions write (with today's answers): Memory marks these "From first-run
+   * setup", so the student sees where a line came from. Lines added in chats or edited since then carry no mark.
+   */
+  setupMemory(): string[] {
+    const s = this.settings.read()
+    return userMemoryEntries(activeHatch(this.installedPack(s)?.hatch), this.profileAnswers(), s.prefs.locale)
+  }
+
+  /** The Hatch answers, with identifier answers taken from the secret store (settings keep none). */
+  private profileAnswers(answers?: Answers): Answers {
     const s = this.settings.read()
     const pack = this.installedPack(s)
     const full = { ...s.answers, ...(answers ?? {}) }
@@ -484,6 +494,13 @@ export class AppController {
         if (entry) full[q.id] = entry.kind === 'name' ? namePartsOf(entry, q.aliases) : entry.values[0]
       }
     }
+    return full
+  }
+
+  private writeProfile(answers?: Answers): string {
+    const s = this.settings.read()
+    const pack = this.installedPack(s)
+    const full = this.profileAnswers(answers)
     const res = writeProfile({ hermesHome: this.opts.paths.hermesHome, pluginsSourceDir: this.opts.pluginsDir, pack, provider: s.provider!, fallback: fallbackSelection(s), answers: full, answerMode: s.answerMode, locale: s.prefs.locale })
     return `${res.userMdEntries.length} entries · ${res.identifiers.map((i) => `{{${i.name}}}`).join(', ') || 'no identifiers'}`
   }

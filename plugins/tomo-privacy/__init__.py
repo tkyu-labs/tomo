@@ -77,6 +77,105 @@ PRIVATE_ADD_SCHEMA = {
 }
 # Marks a tool result that carries personal data (Tomo shows "used your data from <site>" under the answer).
 PERSONAL_MARK = f"{MARK} personal data read on "
+# …and one that came from a kept record (Tomo names the record's period and read date under the answer).
+KEPT_MARK = f"{MARK} kept record used: "
+
+# Kept records (Tomo: src/main/records): a pack declares which pages of its personal-data systems may be kept
+# (pack.yaml permissions.records); its skills decide when (e.g. only after a registration period) and until when.
+RECORDS_PUT_SCHEMA = {
+    "name": "tomo_records_put",
+    "description": (
+        "Keep what you just read on a personal-data page of the school (only kinds the school pack declares, see "
+        "tomo_records_list), so later questions can use it without opening the page again. Use only when the pack's "
+        "skill says this page may be kept now. Send the values exactly as read on the page, as blocks: "
+        '{"type":"fields","items":[["label","value"],…]}, {"type":"table","title":"…","columns":[…],"rows":[[…],…]}, '
+        '{"type":"text","text":"…"}. One record per kind and period: a new one replaces the old.'
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "description": "The record kind declared by the pack (tomo_records_list)."},
+            "period": {"type": "string", "description": "The period it belongs to, as the skill names it (e.g. 2026年度 後学期)."},
+            "source_url": {"type": "string", "description": "The page it was read on."},
+            "as_of": {"type": "string", "description": "The page's own 'as of' note, if it has one."},
+            "expires_at": {"type": "string", "description": "From when it is no longer valid (YYYY-MM-DD), as the skill says."},
+            "blocks": {"type": "array", "items": {"type": "object"}, "description": "The content, as blocks (see above)."},
+        },
+        "required": ["kind", "period", "source_url", "expires_at", "blocks"],
+    },
+}
+RECORDS_GET_SCHEMA = {
+    "name": "tomo_records_get",
+    "description": (
+        "Read a record Tomo kept from a personal-data page of the school (see tomo_records_put). Returns the newest "
+        "valid one of that kind, or nothing: then read the page itself as the pack's skill says. When you use it, say "
+        "in the answer which period it is and when it was read."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "description": "The record kind (tomo_records_list)."},
+            "period": {"type": "string", "description": "Only this period (optional)."},
+        },
+        "required": ["kind"],
+    },
+}
+RECORDS_LIST_SCHEMA = {
+    "name": "tomo_records_list",
+    "description": "Which record kinds the school pack may keep, and which records Tomo keeps now (period, read and expiry dates; no content).",
+    "parameters": {"type": "object", "properties": {}},
+}
+
+
+class Records:
+    """The plugin's view of the kept records: the encrypted copy Tomo writes (AES-256-GCM, key from TOMO_PRIVATE)."""
+
+    def __init__(self, cfg: dict[str, Any] | None):
+        cfg = cfg or {}
+        self.kinds: dict[str, str] = {str(k.get("id")): str(k.get("origin") or "").lower() for k in cfg.get("kinds") or [] if k.get("id")}
+        self.file: str = str(cfg.get("file") or "")
+        self._key: bytes | None = None
+        try:
+            import base64
+            self._key = base64.b64decode(cfg["key"]) if cfg.get("key") else None
+        except (ValueError, TypeError):
+            self._key = None
+        self._cache: tuple[float, list[dict[str, Any]]] | None = None
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self._key and self.file)
+
+    def load(self) -> list[dict[str, Any]]:
+        """Valid records (expired ones are left out even before Tomo deletes them); [] when there is no copy."""
+        if not self.enabled:
+            return []
+        try:
+            mtime = os.stat(self.file).st_mtime
+        except OSError:
+            return []
+        if self._cache is None or self._cache[0] != mtime:
+            try:
+                import base64
+                from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # a Hermes dependency
+                with open(self.file, encoding="utf-8") as f:
+                    box = json.load(f)
+                plain = AESGCM(self._key).decrypt(base64.b64decode(box["iv"]),
+                                                  base64.b64decode(box["data"]) + base64.b64decode(box["tag"]), None)
+                records = json.loads(plain.decode("utf-8")).get("records") or []
+            except Exception:  # a broken or foreign copy: as if nothing was kept (the skill reads the page live)
+                logger.warning("tomo-privacy: the kept records could not be read", exc_info=True)
+                records = []
+            self._cache = (mtime, records)
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc)
+
+        def valid(r: dict[str, Any]) -> bool:
+            try:
+                return datetime.fromisoformat(str(r.get("expires_at")).replace("Z", "+00:00")) > now
+            except ValueError:
+                return False
+        return [r for r in self._cache[1] if valid(r)]
 
 
 def structure_only(snapshot: str) -> str:
@@ -102,6 +201,7 @@ class Policy:
         # "granted" / "refused" (decided once, in the Hatch or the first time), "ask": not decided yet
         consent = personal.get("consent") or ("refused" if personal.get("refused") else "ask")
         self.personal_consent: str = consent if consent in ("granted", "refused", "ask") else "ask"
+        self.records = Records(payload.get("records"))
 
     @staticmethod
     def _host_in(url: str | None, origins: list[str]) -> bool:
@@ -286,7 +386,51 @@ def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
             return json.dumps({"result": "Saved by the student. Tomo hides it from the next question on; do not repeat the value."})
         return json.dumps({"result": "The student did not add it. Do not ask again in this conversation."})
 
+    def records_put(args: Any = None, **_: Any) -> str:
+        """Hand a record to Tomo, which keeps it in its encrypted store (approval request "records-put", no dialog)."""
+        a = args if isinstance(args, dict) else {}
+        kind = str(a.get("kind") or "")
+        if kind not in policy.records.kinds:
+            return json.dumps({"error": f"{MARK} '{kind}' is not a record the school pack may keep. Kinds: {sorted(policy.records.kinds)}"})
+        if policy.personal_consent != "granted":
+            return json.dumps({"error": f"{MARK} Not kept: read the page first; Tomo keeps records only while the student allows reading personal data."})
+        if not Policy._host_in(str(a.get("source_url") or ""), [policy.records.kinds[kind]]):
+            return json.dumps({"error": f"{MARK} source_url must be the page on {policy.records.kinds[kind]} it was read on."})
+        blocks = a.get("blocks")
+        if not isinstance(blocks, list) or not blocks:
+            return json.dumps({"error": f"{MARK} blocks must be a non-empty list (fields, table or text blocks)."})
+        if not str(a.get("period") or "").strip() or not str(a.get("expires_at") or "").strip():
+            return json.dumps({"error": f"{MARK} period and expires_at are required (see the pack's skill)."})
+        record = {k: a.get(k) for k in ("kind", "period", "source_url", "as_of", "expires_at", "blocks") if a.get(k) is not None}
+        approved, _why = ask("tomo_records_put", f"{MARK} " + json.dumps({"kind": "records-put", "record": masker.mask_any(record)}, ensure_ascii=False))
+        if approved:
+            return json.dumps({"result": "Kept. Later questions can use tomo_records_get until it expires; the student sees it in Memory."})
+        return json.dumps({"error": f"{MARK} Tomo did not keep it (expired or invalid date, too large, or reading personal data is not allowed). Answer from what you read."})
+
+    def records_get(args: Any = None, **_: Any) -> str:
+        a = args if isinstance(args, dict) else {}
+        kind, period = str(a.get("kind") or ""), str(a.get("period") or "")
+        if policy.personal_consent == "refused":
+            return json.dumps({"error": refused_note})
+        if policy.personal_consent != "granted":
+            return json.dumps({"result": None, "note": "Nothing kept yet: read the page as the pack's skill says."})
+        found = [r for r in policy.records.load() if r.get("kind") == kind and (not period or r.get("period") == period)]
+        if not found:
+            return json.dumps({"result": None, "note": "Nothing kept for this: read the page as the pack's skill says."})
+        r = max(found, key=lambda x: str(x.get("read_at") or ""))
+        rec = {k: r.get(k) for k in ("kind", "period", "source_url", "as_of", "read_at", "expires_at", "blocks")}
+        return masker.mask(json.dumps({"result": rec, "tomo_privacy": f"{KEPT_MARK}{r.get('id')}",
+                                       "note": "Kept record: name its period and read date in the answer."}, ensure_ascii=False))
+
+    def records_list(args: Any = None, **_: Any) -> str:
+        kept = [{k: r.get(k) for k in ("kind", "period", "read_at", "expires_at")} for r in policy.records.load()] \
+            if policy.personal_consent == "granted" else []
+        return json.dumps({"kinds": [{"kind": k, "site": o} for k, o in policy.records.kinds.items()], "kept": kept}, ensure_ascii=False)
+
     return {
+        "records_put": records_put,
+        "records_get": records_get,
+        "records_list": records_list,
         "private_add": private_add,
         "tool_execution": tool_execution,
         "transform_tool_result": transform_tool_result,
@@ -305,4 +449,7 @@ def register(ctx: Any) -> None:
     ctx.register_middleware("tool_execution", cb["tool_execution"])
     ctx.register_middleware("llm_request", cb["llm_request"])
     ctx.register_tool("tomo_private_add", "tomo", PRIVATE_ADD_SCHEMA, cb["private_add"], description=PRIVATE_ADD_SCHEMA["description"], emoji="🔒")
+    if policy.records.enabled and policy.records.kinds:
+        for schema, fn in ((RECORDS_PUT_SCHEMA, cb["records_put"]), (RECORDS_GET_SCHEMA, cb["records_get"]), (RECORDS_LIST_SCHEMA, cb["records_list"])):
+            ctx.register_tool(schema["name"], "tomo", schema, fn, description=schema["description"], emoji="🗄")
     logger.info("tomo-privacy: %d identifier(s), fill tools %s", len(policy.masker.identifiers), sorted(policy.fill_tools))

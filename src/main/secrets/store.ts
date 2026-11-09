@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { IdentifierEntry } from '@shared/privacy/masker'
+import type { KeptRecord } from '@shared/records'
 
 /** Electron safeStorage in the app (Keychain / DPAPI); a test double in unit tests. */
 export interface Encryptor {
@@ -12,15 +13,18 @@ export interface Encryptor {
 export interface SecretData {
   /** API keys by the variable name Hermes reads (GAKUEN_API_KEY, OPENROUTER_API_KEY, …). */
   keys: Record<string, string>
-  /** Hatch identifiers (name, student number); never portal passwords. */
+  /** Hatch identifiers (name, student number); never portal passwords. Masked wherever they appear. */
   identifiers: IdentifierEntry[]
+  /** Pages kept from the pack's personal-data systems (src/main/records): not masked, shown in Memory. */
+  records: KeptRecord[]
 }
 
-const EMPTY: SecretData = { keys: {}, identifiers: [] }
+const EMPTY: SecretData = { keys: {}, identifiers: [], records: [] }
 
 /**
  * One encrypted file in Tomo's folder. Nothing here is ever written to Hermes' files:
- * keys reach the gateway as process environment variables, identifiers as TOMO_PRIVATE.
+ * keys reach the gateway as process environment variables, identifiers as TOMO_PRIVATE, kept records through an
+ * encrypted copy only the privacy plugin can open (src/main/records).
  */
 export class SecretStore {
   constructor(
@@ -31,7 +35,7 @@ export class SecretStore {
   read(): SecretData {
     if (!existsSync(this.file)) return structuredClone(EMPTY)
     const data = JSON.parse(this.crypto.decrypt(readFileSync(this.file))) as Partial<SecretData>
-    return { keys: data.keys ?? {}, identifiers: data.identifiers ?? [] }
+    return { keys: data.keys ?? {}, identifiers: data.identifiers ?? [], records: data.records ?? [] }
   }
 
   write(data: SecretData): void {

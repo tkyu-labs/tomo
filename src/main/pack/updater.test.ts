@@ -52,8 +52,9 @@ describe('pack updates', () => {
     b.permissions.network = [...b.permissions.network, 'lib.example-u.ac.jp']
     b.permissions.personal_data = [...b.permissions.personal_data, 'library_loans']
     b.permissions.computer_use = true
+    b.permissions.records = [...(a.permissions.records ?? []), { id: 'portal.grades', origin: 'portal.example-u.ac.jp' }]
     expect(addedAccess(a, a)).toEqual([])
-    expect(addedAccess(a, b)).toEqual(['website: lib.example-u.ac.jp', 'personal data: library_loans', 'computer use'])
+    expect(addedAccess(a, b)).toEqual(['website: lib.example-u.ac.jp', 'personal data: library_loans', 'kept record: portal.grades (portal.example-u.ac.jp)', 'computer use'])
   })
 
   it('reads the newest changelog section', () => {

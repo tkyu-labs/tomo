@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type {
-  AppState, AnswerMode, ChatEvent, Connection, EngineProgress, EngineRequest, FallbackChoice, FinishTask, HistoryMessage, IdentityField, MemoryTarget, PackList, Prefs,
+  AppState, AnswerMode, ChatEvent, KeptRecordView, Connection, EngineProgress, EngineRequest, FallbackChoice, FinishTask, HistoryMessage, IdentityField, MemoryTarget, PackList, Prefs,
   MigrationState, MigrationTask, PackUpdateMode, PackUpdateState, ProviderChoice, ProviderId,
   Reasoning, SessionRow, TaskUpdate,
 } from '@shared/ipc'
@@ -17,6 +17,10 @@ import { installPack, loadPack, type LoadedPack } from '../pack/pack'
 import { PackUpdater, type PackUpdaterOptions } from '../pack/updater'
 import type { TomoPaths } from '../paths'
 import { SecretStore, type Encryptor } from '../secrets/store'
+import { checkPut, prune, removeMirror, upsert, usable, writeMirror } from '../records/records'
+import { displayBlocks, type KeptRecord } from '@shared/records'
+import { personalSiteName } from '@shared/pack/types'
+import { randomBytes } from 'node:crypto'
 import type { PortableKey } from '../secrets/portable'
 import { evacuateDotenv } from '../setup/home'
 import { listModels, setModel, setReasoning } from '../setup/model'
@@ -485,8 +489,9 @@ export class AppController {
     rmSync(join(this.opts.paths.data, 'packs', s.packId), { recursive: true, force: true })
     this.settings.update((st) => { st.packId = undefined; st.answers = {}; st.hatchPending = true; st.personalConsent = undefined })
     // the pack's identifiers go with it; details the student added themselves stay
-    this.secrets.update((d) => { d.identifiers = d.identifiers.filter((i) => i.custom) })
+    this.secrets.update((d) => { d.identifiers = d.identifiers.filter((i) => i.custom); d.records = [] })
     this.masker = new Masker(this.secrets.read().identifiers)
+    this.syncRecords()
     this.packUpdater.state = { checking: false }
   }
 
@@ -586,6 +591,9 @@ export class AppController {
     const secrets = this.secrets.read()
     this.masker = new Masker(secrets.identifiers)
     const pack = this.installedPack()
+    // a fresh key for the plugin's copy of the kept records on every start
+    this.recordsKey = randomBytes(32)
+    this.syncRecords()
     if (this.settings.read().setupDone) refreshProfile(this.opts.paths.hermesHome, this.opts.pluginsDir, pack, placeholderNames(secrets.identifiers), placeholderLabels(secrets.identifiers))
     const browsers = (await import('./browsers')).findBrowsers(process.platform, this.opts.baseEnv.HOME ?? '', this.opts.baseEnv)
     const env = buildHermesEnv({
@@ -594,7 +602,8 @@ export class AppController {
       runtimeDir: this.runtimeDir(),
       cacheDir: join(this.opts.paths.data, 'cache'),
       keys: secrets.keys,
-      privatePayload: privatePayload(secrets.identifiers, pack, this.settings.read().answers, this.settings.read().personalConsent),
+      privatePayload: privatePayload(secrets.identifiers, pack, this.settings.read().answers, this.settings.read().personalConsent,
+        { key: this.recordsKey.toString('base64'), file: this.recordsFile() }),
       browser: { executablePath: browsers[0]?.path, profileDir: this.opts.paths.browserProfile },
       pathPrefix: [agentBrowserDir(this.runtimeDir())],
       folders: { downloads: join(this.opts.paths.data, 'downloads'), documents: this.opts.documentsDir ?? join(this.opts.paths.data, 'documents') },
@@ -611,6 +620,9 @@ export class AppController {
       })
       this.hermes.on('state', (st) => { if (st !== 'ready') this.runningTurns.clear(); this.opts.emit.engineState(st) })
       this.client = new HermesClient(this.hermes, this.masker)
+      // a new engine process knows none of the old runtime ids
+      this.runtimeIds.clear()
+      this.storedIds.clear()
       this.hermes.on('event', (raw) => this.forwardEvent(raw))
     }
     // the last failure stays in the state until a start succeeds: the chat says so and offers Try again
@@ -640,8 +652,9 @@ export class AppController {
     return this.masker.mask(this.hermes?.diagnostics() ?? 'engine not started')
   }
 
-  private forwardEvent(raw: GatewayEvent): void {
-    if (!raw.session_id) return
+  private forwardEvent(gatewayEvent: GatewayEvent): void {
+    if (!gatewayEvent.session_id) return
+    const raw = { ...gatewayEvent, session_id: this.storedId(gatewayEvent.session_id) }
     const e = this.masker.maskAny(raw)
     if (e.type === 'session.info' || e.type === 'session.title') {
       const title = (e.payload as { title?: string })?.title
@@ -690,13 +703,15 @@ export class AppController {
   // ------------------------------------------------------------------ server → client requests
   private onServerRequest(method: string, params: unknown): Promise<unknown> {
     const p = this.masker.maskAny((params ?? {}) as Record<string, unknown>)
+    // tomo-privacy keeping a record (tomo_records_put): answered here, no dialog
+    if (method === 'approval' && /"kind":\s*"records-put"/.test(String(p.description ?? ''))) return Promise.resolve(this.keepRecord(String(p.description)))
     if (method === 'approval' || method === 'clarify') {
       const id = `req-${++this.requestSeq}`
       // tomo-privacy's one-time question about reading personal data: the answer is remembered (respond)
       const consent = method === 'approval' && /"kind":\s*"consent"/.test(String(p.description ?? ''))
       return new Promise((resolve, reject) => {
         this.pendingRequests.set(id, { resolve, reject, consent })
-        this.opts.emit.request({ id, method, sessionId: p.session_id as string | undefined, params: p })
+        this.opts.emit.request({ id, method, sessionId: typeof p.session_id === 'string' ? this.storedId(p.session_id) : undefined, params: p })
       })
     }
     // `secret` would make Hermes write the value into HERMES_HOME/.env; keys are only set in Tomo's key sheet.
@@ -711,6 +726,7 @@ export class AppController {
     if (p.consent) {
       const allowed = (result as { choice?: string } | null)?.choice !== 'deny'
       this.settings.update((s) => { s.personalConsent = allowed ? 'granted' : 'refused' })
+      this.syncRecords()
     }
     p.resolve(result)
   }
@@ -718,7 +734,71 @@ export class AppController {
   /** Settings: change the one-time decision about reading personal data (the engine restarts to apply it). */
   async setPersonalConsent(allowed: boolean): Promise<void> {
     this.settings.update((s) => { s.personalConsent = allowed ? 'granted' : 'refused' })
+    this.syncRecords()
     if (this.hermes) await this.startEngine(true)
+  }
+
+  // ------------------------------------------------------------------ kept records
+  private recordsKey = randomBytes(32)
+
+  private recordsFile(): string {
+    return join(this.opts.paths.hermesHome, 'tomo', 'records.enc')
+  }
+
+  private recordConsent(): string {
+    const s = this.settings.read()
+    return personalConsent(this.installedPack(s), s.answers, s.personalConsent)
+  }
+
+  /**
+   * Drop expired records (and every record once personal data may not be read), then rewrite the plugin's copy with
+   * what the engine may use now. Called whenever records, consent or the pack change.
+   */
+  private syncRecords(): void {
+    const s = this.settings.read()
+    const consent = this.recordConsent()
+    const all = this.secrets.read().records
+    const kept = consent === 'refused' ? [] : prune(all, s.packId)
+    if (kept.length !== all.length) this.secrets.update((d) => { d.records = kept })
+    try {
+      writeMirror(this.recordsFile(), this.recordsKey, usable(kept, s.packId, consent))
+    } catch {
+      removeMirror(this.recordsFile()) // without a copy the plugin finds nothing and the skill reads the page live
+    }
+  }
+
+  /** tomo_records_put: the record comes inside the approval text ("[tomo-privacy] {json}"). */
+  private keepRecord(description: string): { choice: 'once' | 'deny'; message?: string } {
+    const json = description.slice(description.indexOf('{'), description.lastIndexOf('}') + 1)
+    let input: unknown
+    try { input = (JSON.parse(json) as { record?: unknown }).record } catch { return { choice: 'deny', message: 'unreadable record' } }
+    const checked = checkPut(input, this.installedPack()?.manifest, this.recordConsent())
+    if ('error' in checked) return { choice: 'deny', message: checked.error }
+    this.secrets.update((d) => { d.records = upsert(d.records, checked.record) })
+    this.syncRecords()
+    return { choice: 'once' }
+  }
+
+  /** Memory → Saved from school systems. */
+  keptRecords(): KeptRecordView[] {
+    this.syncRecords()
+    const manifest = this.installedPack()?.manifest
+    return this.secrets.read().records.map((r: KeptRecord) => ({
+      id: r.id, kind: r.kind, label: manifest?.permissions.records?.find((k) => k.id === r.kind)?.label,
+      system: personalSiteName(manifest, r.origin), period: r.period, sourceUrl: r.sourceUrl, asOf: r.asOf,
+      readAt: r.readAt, expiresAt: r.expiresAt, again: !!r.again, blocks: displayBlocks(r.blocks),
+    }))
+  }
+
+  deleteRecord(id: string): void {
+    this.secrets.update((d) => { d.records = d.records.filter((r) => r.id !== id) })
+    this.syncRecords()
+  }
+
+  /** The student wants a fresh read: the record is no longer used; the next keep of that page replaces it. */
+  readRecordAgain(id: string): void {
+    this.secrets.update((d) => { d.records = d.records.map((r) => (r.id === id ? { ...r, again: true } : r)) })
+    this.syncRecords()
   }
 
   // ------------------------------------------------------------------ chat
@@ -799,6 +879,11 @@ export class AppController {
     return this.client
   }
 
+  private get readyRpc(): HermesProcess['rpc'] {
+    void this.rpcClient // throws when the engine is not running
+    return this.hermes!.rpc
+  }
+
   async listSessions(): Promise<SessionRow[]> {
     const res = await this.hermes!.rpc.request('session.list', { limit: 50 })
     return res.sessions
@@ -806,13 +891,53 @@ export class AppController {
       .map((r) => ({ id: r.id, title: this.masker.mask(r.title || r.preview || ''), startedAt: r.started_at, messageCount: r.message_count }))
   }
 
+  /**
+   * Chats are known to the window by their STORED id (the one in the chat list), which survives engine restarts. The
+   * gateway runs each open chat under a runtime id that a restart (provider, pack update, identity, consent) makes
+   * invalid; Hermes expects the client to session.resume the stored id then (tui_gateway/session_registry.py). So the
+   * window never sees runtime ids: they are looked up here and resumed on first use after a restart.
+   */
+  private readonly runtimeIds = new Map<string, string>()
+  private readonly storedIds = new Map<string, string>()
+
+  private remember(stored: string, runtime: string): void {
+    this.runtimeIds.set(stored, runtime)
+    this.storedIds.set(runtime, stored)
+  }
+
+  /** The stored id for an event's runtime id (events of chats the window did not open keep theirs). */
+  private storedId(runtime: string): string {
+    return this.storedIds.get(runtime) ?? runtime
+  }
+
+  private async runtimeId(stored: string, fresh = false): Promise<string> {
+    const known = this.runtimeIds.get(stored)
+    if (known && !fresh) return known
+    const res = await this.readyRpc.request('session.resume', { session_id: stored })
+    this.remember(stored, res.session_id)
+    return res.session_id
+  }
+
+  /** A chat call with the runtime id; once more after a resume when the gateway no longer knows it. */
+  private async withSession<T>(stored: string, fn: (runtime: string) => Promise<T>): Promise<T> {
+    try {
+      return await fn(await this.runtimeId(stored))
+    } catch (e) {
+      if (!/session not found/i.test(e instanceof Error ? e.message : String(e))) throw e
+      return fn(await this.runtimeId(stored, true))
+    }
+  }
+
   async createSession(): Promise<string> {
-    const { session_id } = await this.rpcClient.createSession()
-    return session_id
+    const { session_id, stored_session_id } = await this.rpcClient.createSession()
+    const stored = stored_session_id || session_id
+    this.remember(stored, session_id)
+    return stored
   }
 
   async history(sessionId: string): Promise<HistoryMessage[]> {
-    const res = await this.hermes!.rpc.request('session.resume', { session_id: sessionId })
+    const res = await this.readyRpc.request('session.resume', { session_id: sessionId })
+    this.remember(sessionId, res.session_id)
     return res.messages
       .filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'tool')
       .filter((m) => m.display_kind !== 'hidden')
@@ -829,11 +954,16 @@ export class AppController {
   async send(sessionId: string, text: string, topic?: string): Promise<void> {
     this.runningTurns.add(sessionId)
     this.study.turnStarted(sessionId, topic ?? null)
-    await this.rpcClient.submit(sessionId, text) // masked inside HermesClient
+    try {
+      await this.withSession(sessionId, (id) => this.rpcClient.submit(id, text)) // masked inside HermesClient
+    } catch (e) {
+      this.runningTurns.delete(sessionId)
+      throw e
+    }
   }
 
   async interrupt(sessionId: string): Promise<void> {
-    await this.rpcClient.interrupt(sessionId)
+    await this.withSession(sessionId, (id) => this.rpcClient.interrupt(id))
   }
 
   // ------------------------------------------------------------------ settings
@@ -845,7 +975,7 @@ export class AppController {
     const s = this.settings.read()
     if (!s.provider) throw new Error('No provider')
     const provider = providerConfig(s.provider).model.provider as string
-    const sessionId = await this.createSession()
+    const { session_id: sessionId } = await this.rpcClient.createSession()
     await setModel(this.hermes!.rpc, sessionId, model, provider)
     this.settings.update((st) => {
       st.provider = { ...st.provider!, model }

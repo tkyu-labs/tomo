@@ -180,7 +180,7 @@ export function App() {
             {view.kind === 'settings' ? (
               <Settings state={state} refresh={refresh} onPrefs={(p) => void setPrefs(p)} packReview={packReview} onPackReview={setPackReview} />
             ) : view.kind === 'memory' ? (
-              <Memory values={values} onIdentityChange={() => void window.tomo.displayValues().then(setValues)} />
+              <Memory values={values} keepsRecords={!!state.pack?.manifest.permissions.records?.length} onIdentityChange={() => void window.tomo.displayValues().then(setValues)} />
             ) : (
               <Chat
                 key={view.sessionId ?? `new-${view.topicId ?? ''}`}

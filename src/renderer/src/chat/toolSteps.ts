@@ -91,6 +91,9 @@ export function stepText(step: Pick<ToolStep, 'name' | 'args'>, titles: Record<s
     case 'todo': return t('Planned the steps', '整理了步骤', '手順を整理しました')
     case 'session_search': return t('Looked through earlier chats', '查找以前的对话', '以前のチャットを探しました')
     case 'vision_analyze': return t('Looked at an image', '查看图片', '画像を確認しました')
+    case 'tomo_records_get': return t('Looked at information saved from a school system', '查看了从学校系统保存的资料', '学校のシステムから保存した情報を確認しました')
+    case 'tomo_records_put': return t('Saved this page’s information for later', '保存了这个页面的资料，供之后使用', 'このページの情報を後で使えるよう保存しました')
+    case 'tomo_records_list': return t('Checked what is saved from school systems', '查看了已保存的学校系统资料', '学校のシステムから保存した情報を確かめました')
     case 'tomo_private_add': {
       const l = str(a.label)
       return t(`Offered to hide your ${l}`, `建议遮盖你的${l}`, `${l}を隠すよう提案しました`)
@@ -104,7 +107,7 @@ export function stepGroup(name: string): I18n {
   if (name.startsWith('browser_') || name === 'tomo_browser_close') return t('Browser', '浏览器', 'ブラウザ')
   if (name === 'skill_view' || name === 'skills_list') return t('Skill', '技能', 'スキル')
   if (name.startsWith('web_')) return t('Web search', '网页搜索', 'Web 検索')
-  if (name === 'memory' || name === 'session_search') return t('Memory', '记忆', 'メモリー')
+  if (name === 'memory' || name === 'session_search' || name.startsWith('tomo_records_')) return t('Memory', '记忆', 'メモリー')
   if (['read_file', 'write_file', 'patch', 'search_files', 'terminal'].includes(name)) return t('Files', '文件', 'ファイル')
   if (name === 'clarify') return t('Question', '询问', '確認')
   return t('Step', '步骤', 'ステップ')

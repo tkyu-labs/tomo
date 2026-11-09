@@ -17,6 +17,8 @@ permissions:
   personal_data: [grades]
   personal_origins: [portal.example-u.ac.jp]
   personal_consent: { question: grades_consent, refuse: [never] }
+  records:
+    - { id: portal.self-check, origin: portal.example-u.ac.jp, label: { en: "Self-check", zh: "自己判定", ja: "自己判定" } }
   computer_use: false
 sources: { official: [example-u.ac.jp] }
 skills: [campus-portal]

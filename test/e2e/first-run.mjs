@@ -198,6 +198,19 @@ try {
     report.toolStepsLayout = await app.evaluate(`(() => { const m = [...document.querySelectorAll('[data-testid=assistant-message]')].at(-1); const s = m.querySelector('[data-testid=tool-steps]').getBoundingClientRect(), t = m.querySelector('[data-testid=answer-text]').getBoundingClientRect(), a = m.querySelector('.assistant-avatar').getBoundingClientRect(); return { leftDiff: Math.round(s.left - t.left), topDiff: Math.round(s.top - a.top), rightDiff: Math.round(s.right - t.right) } })()`)
     // steps read as plain sentences, never tool names
     report.toolStepText = await app.evaluate(`[...document.querySelectorAll('[data-testid=assistant-message]')].at(-1).querySelector('[data-testid=tool-step]')?.textContent ?? null`)
+    // kept records: a skill keeps a page of the personal-data site, a later answer uses it and says so
+    await app.evaluate(`window.tomo.setPersonalConsent(true).then(() => true)`)
+    await app.waitFor(`window.tomo.getState().then((s) => s.engine.state === 'ready')`, 60000)
+    const put = { kind: 'portal.self-check', period: '2026年度 後学期', source_url: 'https://portal.example-u.ac.jp/campusweb/a.do', expires_at: '2999-04-01',
+      blocks: [{ type: 'fields', items: [['判定学年', '2年']] }, { type: 'table', title: '判定結果（詳細）', columns: ['区分', '基準'], rows: [['■社会人基礎科目', '24']] }, { type: 'text', text: '※2026年度前学期終了時点の結果です。' }] }
+    await type('[data-testid=composer]', `TOOL:tomo_records_put ARGS:${JSON.stringify(put)}`)
+    await click('[data-testid=send]')
+    await app.waitFor(`window.tomo.keptRecords().then((r) => r.length === 1)`, 60000)
+    await app.waitFor(`!document.querySelector('[data-testid=stop]')`, 60000)
+    await type('[data-testid=composer]', 'TOOL:tomo_records_get ARGS:{"kind":"portal.self-check"}')
+    await click('[data-testid=send]')
+    await app.waitFor(`document.querySelector('[data-testid=kept-used] [data-testid=kept-read-again]')`, 60000)
+    report.keptUsed = await app.evaluate(`document.querySelector('[data-testid=kept-used]').textContent`)
   }
 
   // the same screens in zh and ja
@@ -213,7 +226,16 @@ try {
     report.fallbackSection = await app.evaluate(`({ fallback: !!document.querySelector('[data-testid=fallback] [data-testid=fallback-note]'), connections: document.querySelectorAll('[data-testid^=connection-]').length })`)
     report.settingsColumns = await app.evaluate(`new Set([...document.querySelectorAll('.settings-layout > .settings-section')].map((s) => { const r = s.getBoundingClientRect(); return Math.round(r.left) + ':' + Math.round(r.width) })).size`)
     await clickText('.nav-item-label', loc === 'zh' ? '关于你' : 'あなたについて'); await sleep(400)
+    if (!REAL) await click('[data-testid=kept-record-view]').then(() => sleep(200))
     await audit(`${loc}:memory`)
+    if (!REAL && loc === 'ja') {
+      // Memory → Saved from school systems: the record's blocks, "read again", delete
+      report.keptRecord = await app.evaluate(`(() => { const r = document.querySelector('[data-testid=kept-record]'); const b = r?.querySelector('[data-testid=kept-record-body]'); return r && b ? { head: r.querySelector('.record-title').textContent, fields: b.querySelectorAll('.record-fields div').length, table: b.querySelector('.record-block h4')?.textContent, rows: b.querySelectorAll('tbody tr').length, text: b.querySelector('.record-text')?.textContent } : null })()`)
+      await click('[data-testid=kept-record-again]'); await sleep(300)
+      report.keptAgain = await app.evaluate(`document.querySelector('[data-testid=kept-record-again]').disabled`)
+      await click('[data-testid=kept-record-delete]'); await sleep(300)
+      report.keptDeleted = await app.evaluate(`!!document.querySelector('[data-testid=kept-records-empty]') && !document.querySelector('[data-testid=kept-record]')`)
+    }
   }
   report.memory = await app.evaluate(`[...document.querySelectorAll('[data-testid=memory-user] [data-testid=memory-entry] strong')].map((e) => e.textContent)`)
   // the "masked" pill on a memory entry: lock and label side by side with a gap (a settings-row rule once made it a block)
@@ -261,7 +283,7 @@ try {
   }
   report.audit = Object.fromEntries(Object.entries(audits).filter(([, v]) => v.length))
   console.log(JSON.stringify(report, null, 2))
-  const ok = report.nameDraft?.includes('〔') && !/Lin Mei/.test(report.nameDraft) && report.tokenLostNote && report.identity?.placeholderKept && !report.identity.raw && report.identity.shown === 'Lin Hua' && report.memoryEdit?.endsWith('{{FULL_NAME}} likes tea.') && report.memoryEditShown?.endsWith('Lin Mei likes tea.') && report.packsFromMirror && report.gakuenField && report.gakuenNoCredit && !report.testerWording && report.sheetOrder === 'openai,openai-api,openrouter,deepseek,custom' && report.gakuenEye?.join() === 'text:true:eye-slash,password:false:eye' && (!PORTABLE || (report.portableSetup && report.portableBlocked)) && report.finish.every((f) => f.endsWith(':done')) && report.packSelected && report.trafficLightsClear && report.enginePill?.includes('ready') && report.modelSelected && (REAL ? report.answer.length > 0 : report.answer.includes('Lin Mei') && report.card?.includes('For Lin Mei') && report.hoverChecked > 0 && report.hoverShift === 0 && report.examplesShown && report.summaryName?.includes('{{FULL_NAME}}') && report.chatgptSignIn && report.unreachableReported && /flex/.test(report.maskedTag?.display ?? '') && report.maskedTag.gap >= 3 && report.maskedTag.centred && report.toolStepsLayout?.leftDiff === 0 && report.toolStepText === 'Looked at the skills Tomo can use' && Math.abs(report.toolStepsLayout.topDiff) <= 1) && (REAL || (report.removeDialog && report.generalHatch === 'About you' && report.afterRemove?.pack === null && !report.afterRemove.hatchPending && report.afterRemove.memory.length === 2 && report.afterRemove.memory[1].startsWith('The user skipped'))) && report.banner?.kind === 'app-ready' && report.banner.text.includes('9.9.9') && report.banner.action === 'Restart now' && report.bannerDismissed && report.settingsColumns === 1 && report.packSettings?.section && report.packSettings.mode === 'auto' && report.fallbackSection?.fallback && report.fallbackSection.connections === 1 && !report.leak && Object.keys(report.audit).length === 0
+  const ok = report.nameDraft?.includes('〔') && !/Lin Mei/.test(report.nameDraft) && report.tokenLostNote && report.identity?.placeholderKept && !report.identity.raw && report.identity.shown === 'Lin Hua' && report.memoryEdit?.endsWith('{{FULL_NAME}} likes tea.') && report.memoryEditShown?.endsWith('Lin Mei likes tea.') && report.packsFromMirror && report.gakuenField && report.gakuenNoCredit && !report.testerWording && report.sheetOrder === 'openai,openai-api,openrouter,deepseek,custom' && report.gakuenEye?.join() === 'text:true:eye-slash,password:false:eye' && (!PORTABLE || (report.portableSetup && report.portableBlocked)) && report.finish.every((f) => f.endsWith(':done')) && report.packSelected && report.trafficLightsClear && report.enginePill?.includes('ready') && report.modelSelected && (REAL ? report.answer.length > 0 : report.answer.includes('Lin Mei') && report.card?.includes('For Lin Mei') && report.hoverChecked > 0 && report.hoverShift === 0 && report.examplesShown && report.summaryName?.includes('{{FULL_NAME}}') && report.chatgptSignIn && report.unreachableReported && /flex/.test(report.maskedTag?.display ?? '') && report.maskedTag.gap >= 3 && report.maskedTag.centred && report.toolStepsLayout?.leftDiff === 0 && report.toolStepText === 'Looked at the skills Tomo can use' && Math.abs(report.toolStepsLayout.topDiff) <= 1 && report.keptUsed?.includes('Used your saved') && report.keptUsed.includes('2026年度 後学期') && report.keptRecord?.head.includes('自己判定') && report.keptRecord.fields === 1 && report.keptRecord.table === '判定結果（詳細）' && report.keptRecord.rows === 1 && report.keptRecord.text?.includes('終了時点') && report.keptAgain && report.keptDeleted) && (REAL || (report.removeDialog && report.generalHatch === 'About you' && report.afterRemove?.pack === null && !report.afterRemove.hatchPending && report.afterRemove.memory.length === 2 && report.afterRemove.memory[1].startsWith('The user skipped'))) && report.banner?.kind === 'app-ready' && report.banner.text.includes('9.9.9') && report.banner.action === 'Restart now' && report.bannerDismissed && report.settingsColumns === 1 && report.packSettings?.section && report.packSettings.mode === 'auto' && report.fallbackSection?.fallback && report.fallbackSection.connections === 1 && !report.leak && Object.keys(report.audit).length === 0
   console.log(ok ? 'E2E OK' : 'E2E FAILED')
   process.exitCode = ok ? 0 : 1
 } catch (e) {

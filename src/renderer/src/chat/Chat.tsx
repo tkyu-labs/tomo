@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AppState, ChatEvent, PackSummary, ProviderId } from '@shared/ipc'
+import type { AppState, ChatEvent, KeptRecordView, PackSummary, ProviderId } from '@shared/ipc'
 import { EngineStatus, useEngineStatus } from './EngineStatus'
 import { personalSiteName, pick } from '@shared/pack/types'
 import { StreamUnmasker, unmask } from '@shared/privacy/masker'
@@ -14,7 +14,7 @@ import { SLOW_STEP_S, mergeSteps, stepGroup, stepText, type ToolStep } from './t
 export type { ToolStep }
 export type Msg =
   | { role: 'user'; text: string }
-  | { role: 'assistant'; text: string; tools: ToolStep[]; streaming: boolean; cards?: CardData[]; fallback?: { provider: ProviderId; model: string; from: ProviderId }; personalSites?: string[] }
+  | { role: 'assistant'; text: string; tools: ToolStep[]; streaming: boolean; cards?: CardData[]; fallback?: { provider: ProviderId; model: string; from: ProviderId }; personalSites?: string[]; keptRecords?: string[] }
   | { role: 'error'; text: string }
   | { role: 'stopped' }
 
@@ -51,6 +51,7 @@ export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmaske
       const m = ensure()
       m.tools = m.tools.map((t) => (t.id === e.toolId ? { ...t, done: true, seconds: e.durationS } : t))
       if (e.personalSite && !m.personalSites?.includes(e.personalSite)) m.personalSites = [...(m.personalSites ?? []), e.personalSite]
+      if (e.keptRecord && !m.keptRecords?.includes(e.keptRecord)) m.keptRecords = [...(m.keptRecords ?? []), e.keptRecord]
       break
     }
     case 'complete': {
@@ -189,6 +190,7 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
                     {c(`Used your records from ${sites.join(', ')}`, `用到了你在 ${sites.join('、')} 上的记录`, `${sites.join('、')} のあなたの記録を使いました`)}
                   </p>
                 ))([...new Set(m.personalSites.map((h) => personalSiteName(pack?.manifest, h)))]) : null}
+                {m.keptRecords?.length ? <KeptRecordsUsed ids={m.keptRecords} /> : null}
                 {m.fallback && (
                   <p className="answer-fallback" data-testid="fallback-mark">
                     <Icon name="info" size={12} />
@@ -235,5 +237,33 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
         <p className="disclaimer">{c('Tomo can make mistakes. Check important university information.', 'Tomo 可能会出错，请核对重要的校务信息。', 'Tomo は間違えることがあります。大切な情報は大学の公式情報で確認してください。')}</p>
       </div>
     </main>
+  )
+}
+
+const DATE_LOCALE = { en: 'en-US', zh: 'zh-CN', ja: 'ja-JP' } as const
+
+/** Under an answer that used kept records: which system, period and read date, and "Read again". */
+function KeptRecordsUsed({ ids }: { ids: string[] }) {
+  const c = useCopy()
+  const { locale } = useLocale()
+  const [records, setRecords] = useState<KeptRecordView[] | null>(null)
+  const key = ids.join(',')
+  useEffect(() => { void window.tomo.keptRecords().then(setRecords) }, [key])
+  const used = (records ?? []).filter((r) => ids.includes(r.id))
+  const date = (iso: string) => new Date(iso).toLocaleDateString(DATE_LOCALE[locale], { month: 'short', day: 'numeric' })
+  const again = async () => {
+    for (const r of used) await window.tomo.readRecordAgain(r.id)
+    setRecords(await window.tomo.keptRecords())
+  }
+  return (
+    <p className="answer-fallback" data-testid="kept-used">
+      <Icon name="lock" size={12} />
+      {used.length
+        ? used.map((r) => c(`Used your saved ${r.system} records (${r.period}, read ${date(r.readAt)})`, `使用了已保存的 ${r.system} 资料（${r.period}，${date(r.readAt)} 读取）`, `保存済みの ${r.system} の情報を使いました（${r.period}、${date(r.readAt)}に読み取り）`)).join(' · ')
+        : c('Used information saved from a school system', '使用了从学校系统保存的资料', '学校のシステムから保存した情報を使いました')}
+      {used.length > 0 && (used.every((r) => r.again)
+        ? <span className="kept-again-note" data-testid="kept-again-done">{c('Read again next time', '下次使用时重新读取', '次回読み取り直します')}</span>
+        : <button className="link-button" data-testid="kept-read-again" onClick={() => void again()}><Icon name="refresh" size={12} />{c('Read again', '重新读取', '読み取り直す')}</button>)}
+    </p>
   )
 }

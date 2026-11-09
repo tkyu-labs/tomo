@@ -7,7 +7,7 @@ export type TurnEvent =
   | { kind: 'delta'; text: string }
   | { kind: 'reasoning'; text: string }
   | { kind: 'tool.start'; toolId: string; name: string; args?: Record<string, unknown> | null }
-  | { kind: 'tool.complete'; toolId: string; name: string; summary?: string | null; durationS?: number | null; personalSite?: string }
+  | { kind: 'tool.complete'; toolId: string; name: string; summary?: string | null; durationS?: number | null; personalSite?: string; keptRecord?: string }
   | { kind: 'complete'; text: string; status?: string | null; error?: string | null; usage?: Record<string, unknown> | null }
   | { kind: 'error'; message: string }
 
@@ -101,8 +101,12 @@ export class HermesClient {
 
 /** tomo-privacy marks a tool result that carried personal data ("[tomo-privacy] personal data read on <host>"). */
 const PERSONAL_MARK = /\[tomo-privacy\] personal data read on ([a-z0-9.-]+)/i
-function personalSite(p: Record<string, unknown>): { personalSite?: string } {
+/** …and a result that came from a kept record instead ("[tomo-privacy] kept record used: <id>"). */
+const KEPT_MARK = /\[tomo-privacy\] kept record used: ([0-9a-f-]{36})/i
+function personalSite(p: Record<string, unknown>): { personalSite?: string; keptRecord?: string } {
   const text = [p.result_text, p.summary, typeof p.result === 'string' ? p.result : JSON.stringify(p.result ?? '')].filter((x) => typeof x === 'string').join('\n')
+  const kept = KEPT_MARK.exec(text)
+  if (kept) return { keptRecord: kept[1]! }
   const m = PERSONAL_MARK.exec(text)
   return m ? { personalSite: m[1]! } : {}
 }

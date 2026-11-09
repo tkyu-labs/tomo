@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { IdentityField, MemoryTarget } from '@shared/ipc'
+import type { IdentityField, KeptRecordView, MemoryTarget } from '@shared/ipc'
+import { pick } from '@shared/pack/types'
 import { unmask } from '@shared/privacy/masker'
 import { useCopy, useLocale } from '../i18n'
 import { Icon } from '../ui/Icon'
@@ -24,7 +25,7 @@ function useTokens() {
  * screen only; the main process turns them back into placeholders before writing. Hermes reads memory when a chat
  * starts, so a change applies from the next chat.
  */
-export function Memory({ values, onIdentityChange }: { values: Record<string, string>; onIdentityChange: () => void }) {
+export function Memory({ values, keepsRecords = false, onIdentityChange }: { values: Record<string, string>; keepsRecords?: boolean; onIdentityChange: () => void }) {
   const c = useCopy()
   const [user, setUser] = useState<string[] | null>(null)
   const [notes, setNotes] = useState<string[] | null>(null)
@@ -58,6 +59,7 @@ export function Memory({ values, onIdentityChange }: { values: Record<string, st
         {saved && <p className="hatch-note" data-testid="memory-saved"><Icon name="check" size={13} /> {c('Saved. It applies from your next chat.', '已保存，从下一个对话开始生效。', '保存しました。次のチャットから反映されます。')}</p>}
         <IdentitySection onChange={identityChanged} />
         <MemorySection title={c('About you', '关于你', 'あなたについて')} target="user" entries={user} values={values} onSave={save} fromSetup={fromSetup} />
+        <RecordsSection values={values} keepsRecords={keepsRecords} />
         <MemorySection title={c("Tomo's notes", 'Tomo 的笔记', 'Tomo のメモ')} target="notes" entries={notes} values={values} onSave={save} />
         <div className="memory-forget">
           <button className="danger-button" data-testid="memory-forget" disabled={!user?.length && !notes?.length} onClick={() => setForget(true)}>{c('Forget everything…', '全部忘记…', 'すべて忘れる…')}</button>
@@ -198,6 +200,77 @@ function MemorySection({ title, target, entries, values, onSave, fromSetup = [] 
           )}
         </div>
       ))}
+    </section>
+  )
+}
+
+const DATE_LOCALE = { en: 'en-US', zh: 'zh-CN', ja: 'ja-JP' } as const
+
+/**
+ * What the pack's skills kept from its personal-data systems (src/shared/records.ts): school-agnostic, each record
+ * names its system, period, read date and the date it is used until. Hidden when the pack keeps nothing.
+ */
+function RecordsSection({ values, keepsRecords }: { values: Record<string, string>; keepsRecords: boolean }) {
+  const c = useCopy()
+  const { locale } = useLocale()
+  const [records, setRecords] = useState<KeptRecordView[] | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  const load = () => void window.tomo.keptRecords().then(setRecords)
+  useEffect(load, [])
+  if (records === null || (!records.length && !keepsRecords)) return null
+  const day = (iso: string, opts: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString(DATE_LOCALE[locale], opts)
+  // "used until" is the day before the record expires (it stops being used at the start of expiresAt)
+  const until = (iso: string) => day(new Date(new Date(iso).getTime() - 1).toISOString(), { year: 'numeric', month: 'short', day: 'numeric' })
+  return (
+    <section className="settings-section" data-testid="kept-records">
+      <h2>{c('Saved from school systems', '从学校系统保存的资料', '学校のシステムから保存した情報')}</h2>
+      <p className="identity-note records-note">{c('What Tomo read in your school’s systems and kept encrypted on this computer, so it does not have to sign in every time. Each item is used until the date shown, then deleted.', 'Tomo 从学校系统读到并加密保存在这台电脑上的资料，这样不用每次都重新登录。每条资料只用到所示日期，之后自动删除。', 'Tomo が学校のシステムで読み取り、このコンピューターに暗号化して保存した情報です。毎回サインインしなくて済むようにしています。それぞれ表示の日付まで使い、その後削除します。')}</p>
+      <div className="records-list">
+        {records.map((r) => (
+          <article className="record-card" key={r.id} data-testid="kept-record">
+            <div className="record-head">
+              <span className="record-icon"><Icon name="lock" size={15} /></span>
+              <div className="record-title">
+                <h3 lang="ja">{r.label ? pick(r.label, locale) : r.kind}</h3>
+                {/* each part stays on one line; the line breaks only between parts */}
+                <span className="record-meta">
+                  {[r.system, r.period, c(`read ${day(r.readAt, { month: 'short', day: 'numeric' })}`, `${day(r.readAt, { month: 'short', day: 'numeric' })} 读取`, `${day(r.readAt, { month: 'short', day: 'numeric' })}に読み取り`),
+                    c(`used until ${until(r.expiresAt)}`, `使用至 ${until(r.expiresAt)}`, `${until(r.expiresAt)}まで使用`)].map((part, i) => (
+                    <span key={i} lang={i === 1 ? 'ja' : undefined}>{i > 0 && ' · '}{part}</span>
+                  ))}
+                </span>
+              </div>
+              <div className="record-actions">
+                <button className="secondary" data-testid="kept-record-view" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? c('Hide', '收起', '閉じる') : c('View', '查看', '表示')}</button>
+                <button className="secondary" data-testid="kept-record-again" disabled={r.again} onClick={() => void window.tomo.readRecordAgain(r.id).then(load)}>
+                  {r.again ? c('Read again next time', '下次使用时重新读取', '次回読み取り直します') : c('Read again', '重新读取', '読み取り直す')}
+                </button>
+                <button className="secondary" data-testid="kept-record-delete" onClick={() => void window.tomo.deleteRecord(r.id).then(load)}>{c('Delete', '删除', '削除')}</button>
+              </div>
+            </div>
+            {open === r.id && (
+              <div className="record-body" lang="ja" data-testid="kept-record-body">
+                {r.blocks.map((b, i) =>
+                  b.type === 'fields' ? (
+                    <dl className="record-fields" key={i}>{b.items.map(([k, v], j) => <div key={j}><dt>{unmask(k, values)}</dt><dd>{unmask(v, values)}</dd></div>)}</dl>
+                  ) : b.type === 'table' ? (
+                    <div className="record-block" key={i}>
+                      {b.title && <h4>{unmask(b.title, values)}</h4>}
+                      <table className="record-table">
+                        <thead><tr>{b.columns.map((h, j) => <th key={j}>{unmask(h, values)}</th>)}</tr></thead>
+                        <tbody>{b.rows.map((row, j) => <tr key={j}>{row.map((v, k) => <td key={k}>{unmask(v, values)}</td>)}</tr>)}</tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="record-text" key={i}>{unmask(b.text, values)}</p>
+                  ),
+                )}
+              </div>
+            )}
+          </article>
+        ))}
+        {!records.length && <p className="records-empty identity-note" data-testid="kept-records-empty">{c('Nothing saved. Tomo reads the pages again when you ask.', '没有保存的资料。你提问时 Tomo 会重新读取。', '保存している情報はありません。質問されたときに読み取ります。')}</p>}
+      </div>
     </section>
   )
 }

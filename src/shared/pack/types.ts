@@ -26,6 +26,9 @@ export interface PackManifest {
     personal_names?: Record<string, string>
     /** The Hatch question whose answer can refuse reading personal data at all (e.g. grades_consent = never). */
     personal_consent?: { question: string; refuse: string[] }
+    /** Pages of a personal-data site that the pack's skills may ask Tomo to keep (encrypted, shown in Memory, deleted
+     * when they expire): `id` names the kind, `origin` is one of personal_origins. Older Tomo ignores it. */
+    records?: PackRecordKind[]
     computer_use: boolean
   }
   sources: { official: string[]; refresh?: Record<string, string> }
@@ -34,6 +37,12 @@ export interface PackManifest {
     quick_topics?: { id: string; icon: string; skill: string; label: I18n; description: I18n; prompts: I18n[] }[]
     quick_ask_suggestions?: { skill: string; text: I18n }[]
   }
+}
+
+export interface PackRecordKind {
+  id: string
+  origin: string
+  label?: I18n
 }
 
 export type QuestionType = 'text' | 'longtext' | 'choice' | 'multi' | 'scale' | 'number' | 'municipality' | 'identifier' | 'login'

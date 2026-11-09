@@ -107,6 +107,42 @@ describe('busy while a turn runs (closing with "Quit Tomo" asks first)', () => {
   })
 })
 
+describe('an open chat across an engine restart, and kept records', () => {
+  it('continues the chat after a restart (the window keeps the stored id; the runtime id is resumed)', async () => {
+    const id = await ctl.createSession()
+    await turn(id, 'Hello before the restart')
+    expect((await ctl.listSessions()).some((r) => r.id === id)).toBe(true)
+    await ctl.setPersonalConsent(true) // restarts the engine
+    const evs = await turn(id, 'Hello after the restart')
+    expect(evs.some((e) => e.kind === 'complete')).toBe(true)
+    expect((await ctl.history(id)).filter((m) => m.role === 'user').map((m) => m.text)).toEqual(['Hello before the restart', 'Hello after the restart'])
+  })
+
+  it('keeps a declared page, uses it, stops using it on "read again" and deletes it', async () => {
+    const id = await ctl.createSession()
+    const put = { kind: 'portal.self-check', period: '2026年度 後学期', source_url: 'https://portal.example-u.ac.jp/a.do', expires_at: '2999-04-01',
+      blocks: [{ type: 'fields', items: [['学生氏名', 'Lin Mei'], ['判定学年', '3年']] }] }
+    await turn(id, `TOOL:tomo_records_put ARGS:${JSON.stringify(put)}`)
+    const kept = ctl.keptRecords()
+    expect(kept).toHaveLength(1)
+    expect(kept[0]).toMatchObject({ kind: 'portal.self-check', label: { en: 'Self-check' }, system: 'portal.example-u.ac.jp', period: '2026年度 後学期', again: false })
+    // stored masked, like every tool output; never in a plain file
+    expect(JSON.stringify(kept[0]!.blocks)).toContain('{{FULL_NAME}}')
+    expect(readFileSync(join(dir, 'data', 'hermes', 'tomo', 'records.enc'), 'utf8')).not.toContain('判定学年')
+    // an undeclared kind is refused
+    await turn(id, `TOOL:tomo_records_put ARGS:${JSON.stringify({ ...put, kind: 'portal.timetable' })}`)
+    expect(ctl.keptRecords()).toHaveLength(1)
+    const evs = await turn(id, 'TOOL:tomo_records_get ARGS:{"kind":"portal.self-check"}')
+    expect(evs.some((e) => e.kind === 'tool.complete' && e.keptRecord === kept[0]!.id)).toBe(true)
+    ctl.readRecordAgain(kept[0]!.id)
+    expect(ctl.keptRecords()[0]!.again).toBe(true)
+    const again = await turn(id, 'TOOL:tomo_records_get ARGS:{"kind":"portal.self-check"}')
+    expect(again.some((e) => e.kind === 'tool.complete' && e.keptRecord)).toBe(false)
+    ctl.deleteRecord(kept[0]!.id)
+    expect(ctl.keptRecords()).toEqual([])
+  })
+})
+
 describe('pack choice from tomo-packs main (Tomo ships no packs)', () => {
   it('lists what main has, installs from the downloaded copy, and reports offline', async () => {
     const remote = join(dir, 'remote-packs')

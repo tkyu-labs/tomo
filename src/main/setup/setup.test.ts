@@ -90,7 +90,7 @@ describe('SecretStore', () => {
     const store = new SecretStore(file, fake)
     store.setKey('GAKUEN_API_KEY', 'gk-123')
     store.update((d) => { d.identifiers = [{ name: 'STUDENT_NUMBER', values: ['23B0001'] }] })
-    expect(store.read()).toEqual({ keys: { GAKUEN_API_KEY: 'gk-123' }, identifiers: [{ name: 'STUDENT_NUMBER', values: ['23B0001'] }] })
+    expect(store.read()).toEqual({ keys: { GAKUEN_API_KEY: 'gk-123' }, identifiers: [{ name: 'STUDENT_NUMBER', values: ['23B0001'] }], records: [] })
     expect(readFileSync(file).toString()).not.toContain('gk-123')
   })
   it('refuses to write without OS encryption', () => {

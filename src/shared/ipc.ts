@@ -1,6 +1,7 @@
 // The typed bridge between the renderer and the main process. The renderer never sees Node, the file system or
 // the Hermes process; everything goes through `window.tomo`.
 import type { Answers, Hatch, I18n, Lang, PackManifest } from './pack/types'
+import type { RecordBlock } from './records'
 
 export interface AppInfo {
   version: string
@@ -11,6 +12,23 @@ export interface AppInfo {
 export type Theme = 'light' | 'dark'
 export type MemoryTarget = 'user' | 'notes'
 /** One identifier the active Hatch asks for (name, student number, …): edited only here, kept in the encrypted store. */
+/** A kept record as Memory shows it (src/shared/records.ts). */
+export interface KeptRecordView {
+  id: string
+  kind: string
+  /** the pack's name for this kind of record (else the kind) */
+  label?: I18n
+  /** the system it came from (the pack's name for the site, else the host) */
+  system: string
+  period: string
+  sourceUrl: string
+  asOf?: string
+  readAt: string
+  expiresAt: string
+  again: boolean
+  blocks: RecordBlock[]
+}
+
 export interface IdentityField {
   id: string
   variable: string
@@ -176,7 +194,7 @@ export type ChatEvent =
   | { kind: 'delta'; text: string }
   | { kind: 'reasoning'; text: string }
   | { kind: 'tool.start'; toolId: string; name: string; args?: Record<string, unknown> | null }
-  | { kind: 'tool.complete'; toolId: string; name: string; summary?: string | null; durationS?: number | null; personalSite?: string }
+  | { kind: 'tool.complete'; toolId: string; name: string; summary?: string | null; durationS?: number | null; personalSite?: string; keptRecord?: string }
   | { kind: 'complete'; text: string; status?: string | null; error?: string | null }
   | { kind: 'error'; message: string }
   | { kind: 'title'; title: string }
@@ -250,6 +268,11 @@ export interface TomoApi {
   setIdentity(id: string, value: string | Record<string, string>): Promise<void>
   /** Add a personal detail of the student's own (school mail, residence card number, …): masked from then on */
   addPersonal(label: string, value: string, isName: boolean): Promise<string>
+  /** Memory → Saved from school systems: what skills kept from the pack's personal-data systems */
+  keptRecords(): Promise<KeptRecordView[]>
+  deleteRecord(id: string): Promise<void>
+  /** No longer used; the next read of that page is kept instead */
+  readRecordAgain(id: string): Promise<void>
   /** GakuenAI: this month's spend, estimated with OpenRouter prices (no limit: the relay's is not known) */
   gakuenUsage(): Promise<UsageSummary>
   userMemory(target?: MemoryTarget): Promise<string[]>
@@ -331,6 +354,9 @@ export const IPC = {
   identities: 'tomo:identities',
   setIdentity: 'tomo:set-identity',
   addPersonal: 'tomo:add-personal',
+  keptRecords: 'tomo:kept-records',
+  deleteRecord: 'tomo:delete-record',
+  readRecordAgain: 'tomo:read-record-again',
   gakuenUsage: 'tomo:gakuen-usage',
   saveMemory: 'tomo:save-memory',
   restartEngine: 'tomo:restart-engine',

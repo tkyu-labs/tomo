@@ -74,7 +74,8 @@ export function personalConsent(pack: LoadedPack | undefined, answers: Answers, 
 }
 
 /** TOMO_PRIVATE for the privacy plugin: identifier values plus where they may be filled in. */
-export function privatePayload(identifiers: IdentifierEntry[], pack?: LoadedPack, answers: Answers = {}, decided?: 'granted' | 'refused'): string {
+export function privatePayload(identifiers: IdentifierEntry[], pack?: LoadedPack, answers: Answers = {}, decided?: 'granted' | 'refused',
+  records?: { key: string; file: string }): string {
   const perm = pack?.manifest.permissions
   return JSON.stringify({
     version: 1,
@@ -82,6 +83,8 @@ export function privatePayload(identifiers: IdentifierEntry[], pack?: LoadedPack
     fill: { tools: ['browser_type'], origins: perm?.browser_origins ?? [] },
     // read by tomo-privacy: personal-data sites and the student's one-time decision about reading them
     personal: { origins: perm?.personal_origins ?? [], consent: personalConsent(pack, answers, decided) },
+    // kept records (src/main/records): what the pack may keep, and the encrypted copy with this start's key
+    ...(records ? { records: { ...records, kinds: (perm?.records ?? []).map((k) => ({ id: k.id, origin: k.origin })) } } : {}),
   })
 }
 

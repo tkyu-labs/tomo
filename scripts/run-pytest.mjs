@@ -16,4 +16,12 @@ if (!existsSync(py)) {
   execFileSync(uv, ['venv', '-q', venv, '--python', python], { env, stdio: 'inherit' })
   execFileSync(uv, ['pip', 'install', '-q', '-p', venv, 'pytest'], { env, stdio: 'inherit' })
 }
+// tomo-privacy decrypts kept records with cryptography, a dependency of the pinned Hermes (same version); added to
+// an environment made before it was needed
+if (spawnSync(py, ['-c', 'import cryptography'], { stdio: 'ignore' }).status !== 0) {
+  const uv = join(root, 'build', 'uv', win ? 'uv.exe' : 'uv')
+  if (!existsSync(uv)) execFileSync(process.execPath, [join(root, 'scripts', 'fetch-uv.mjs')], { stdio: 'inherit' })
+  const env = { ...process.env, UV_CACHE_DIR: join(root, '.dev', 'cache', 'uv') }
+  execFileSync(uv, ['pip', 'install', '-q', '-p', venv, 'cryptography==50.0.1'], { env, stdio: 'inherit' })
+}
 process.exit(spawnSync(py, ['-m', 'pytest', '-q', 'plugins/tests'], { cwd: root, stdio: 'inherit' }).status ?? 1)

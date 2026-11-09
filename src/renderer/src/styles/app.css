@@ -134,3 +134,27 @@ html[data-platform="darwin"] .hatch-brand > * { -webkit-app-region: no-drag; }
 .engine-status-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
 .engine-status-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s ease; }
 .engine-status-actions { margin: 12px 0 0 28px; display: flex; gap: 8px; }
+.answer-fallback .link-button { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 12px; }
+.kept-again-note { margin-left: 8px; }
+
+/* Memory → Saved from school systems (kept records) */
+.records-note { margin: -4px 0 12px; }
+.records-list { display: flex; flex-direction: column; gap: 8px; }
+.record-card { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.record-head { display: flex; align-items: center; gap: 12px; }
+.record-head > .record-icon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-sm); color: var(--accent); background: var(--accent-soft); }
+.record-title { flex: 1; min-width: 0; }
+.record-title h3 { margin: 0; font-size: 15px; }
+.record-title > .record-meta { color: var(--text-muted); font-size: 12px; }
+.record-meta > span { white-space: nowrap; }
+.record-actions { display: flex; gap: 6px; flex: none; }
+.record-body { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.record-block h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.record-fields { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; font-size: 13px; }
+.record-fields div { display: flex; gap: 8px; }
+.record-fields dt { color: var(--text-muted); }
+.record-fields dd { margin: 0; }
+.record-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.record-table th, .record-table td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+.record-table th { color: var(--text-muted); font-weight: 500; }
+.record-text { margin: 0; color: var(--text-muted); font-size: 13px; white-space: pre-wrap; }

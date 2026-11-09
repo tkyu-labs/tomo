@@ -1,6 +1,6 @@
 // M0 check: start the pinned Hermes gateway over stdio with Tomo's isolation variables, wait for
 // gateway.ready, send `ping`, then verify nothing was written to the (temporary) home directory, i.e.
-// no ~/.hermes or ~/.local/state/hermes. Usage: node scripts/dev-gateway-check.mjs (after the engine is in .dev/engine)
+// no ~/.hermes or ~/.local/state/hermes. Usage: node scripts/dev-gateway-check.mjs (after the engine is in .dev/tomo-data/engine)
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 const dev = join(root, '.dev')
 const fakeHome = mkdtempSync(join(tmpdir(), 'tomo-home-'))
-const home = join(dev, 'home')
+const home = join(dev, 'tomo-data', 'hermes')
 const env = {
   PATH: process.env.PATH,
   HOME: fakeHome, // any write outside HERMES_HOME would show up here
@@ -18,12 +18,12 @@ const env = {
   HERMES_GATEWAY_LOCK_DIR: join(home, 'locks'),
   npm_config_cache: join(dev, 'cache/npm'),
   UV_CACHE_DIR: join(dev, 'cache/uv'),
-  UV_PYTHON_INSTALL_DIR: join(dev, 'python'),
+  UV_PYTHON_INSTALL_DIR: join(dev, 'tomo-data', 'engine', 'python'),
   TMPDIR: process.env.TMPDIR,
 }
-// the engine in use in .dev/engine (installed.json, as written by the app's installer)
-const marker = JSON.parse(readFileSync(join(dev, 'engine', 'installed.json'), 'utf8'))
-const folder = join(dev, 'engine', marker.dir ?? '')
+// the engine in use in .dev/tomo-data/engine (installed.json, as written by the app's installer)
+const marker = JSON.parse(readFileSync(join(dev, 'tomo-data', 'engine', 'installed.json'), 'utf8'))
+const folder = join(dev, 'tomo-data', 'engine', marker.dir ?? '')
 const python = process.platform === 'win32' ? join(folder, 'venv', 'Scripts', 'python.exe') : join(folder, 'venv', 'bin', 'python')
 const proc = spawn(python, ['-m', 'tui_gateway.entry'], {
   cwd: join(folder, 'hermes-src'), env, stdio: ['pipe', 'pipe', 'pipe'],

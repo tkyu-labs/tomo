@@ -1,4 +1,4 @@
-// Vitest global setup: the integration tests run against the engine in <repo>/.dev/engine, installed and updated by
+// Vitest global setup: the integration tests run against the engine in <repo>/.dev/tomo-data/engine, installed and updated by
 // the same EngineInstaller as the app (first install from the mirror's bundle, an update when the pin changed).
 // Skipped for runs of src/ only (`npm run test:unit`, CI), which need no engine.
 import { execFileSync } from 'node:child_process'

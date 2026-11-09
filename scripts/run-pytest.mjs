@@ -12,7 +12,7 @@ if (!existsSync(py)) {
   if (!existsSync(uv)) execFileSync(process.execPath, [join(root, 'scripts', 'fetch-uv.mjs')], { stdio: 'inherit' })
   const python = readFileSync(join(root, 'scripts', 'hermes-pin.env'), 'utf8').match(/^HERMES_PYTHON=(.+)$/m)[1].trim()
   rmSync(venv, { recursive: true, force: true }) // a broken one (its Python removed) is made again
-  const env = { ...process.env, UV_PYTHON_INSTALL_DIR: join(root, '.dev', 'python'), UV_CACHE_DIR: join(root, '.dev', 'cache', 'uv'), UV_PYTHON_PREFERENCE: 'only-managed' }
+  const env = { ...process.env, UV_PYTHON_INSTALL_DIR: join(root, '.dev', 'cache', 'python'), UV_CACHE_DIR: join(root, '.dev', 'cache', 'uv'), UV_PYTHON_PREFERENCE: 'only-managed' }
   execFileSync(uv, ['venv', '-q', venv, '--python', python], { env, stdio: 'inherit' })
   execFileSync(uv, ['pip', 'install', '-q', '-p', venv, 'pytest'], { env, stdio: 'inherit' })
 }

@@ -23,13 +23,19 @@ twins below in cmd).
 ```sh
 source scripts/dev-env.sh         # project-local caches (Git Bash on Windows)
 npm install
-npm run dev                       # the app installs the AI engine into .dev/engine itself, as an installed app does
+npm run dev                       # the app installs the AI engine into .dev/tomo-data/engine itself, as an installed app does
 npm test && npm run typecheck && npm run lint
 ```
 
 Development handles the engine exactly like an installed app (`src/main/engine/installer.ts`): the first start
 installs it (from the mirror's bundle) with progress in the window, a pin change shows the update screen, a new engine
-that does not start is rolled back. The only difference is the place: `.dev/engine/` instead of Tomo's data folder.
+that does not start is rolled back. The only difference is the place of the data folder. `.dev/` holds:
+
+- `tomo-data/`: development's data folder, laid out exactly like an installed app's (`%LOCALAPPDATA%\Tomo`,
+  `~/Library/Application Support/Tomo`): `engine/`, `hermes/` (with `tools/`), `cache/`, `browser-profile/`,
+  `settings.json`, `secrets.bin`, `logs/`;
+- `cache/`: caches of the build tools (Electron, electron-builder, npm, uv) and the plugin tests' Python;
+- `test-venv/`: the plugin tests' environment (`npm run test:py` creates it).
 `npm run dev` fetches Tomo's uv into `build/uv` first when it is missing. The integration tests use the same engine
 (`test/setup/engine.ts` installs or updates it before they run); `npm run test:unit` needs none.
 

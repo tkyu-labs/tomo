@@ -47,7 +47,7 @@ Tomo 自体は特定の学校を知りません。[tomo-packs](https://github.co
 ```sh
 source scripts/dev-env.sh      # プロジェクト内のキャッシュと HERMES_HOME
 npm install
-npm run dev                    # アプリを起動（固定バージョンの Hermes を .dev/engine に入れます。~/.hermes とは分離）
+npm run dev                    # アプリを起動（固定バージョンの Hermes を .dev/tomo-data/engine に入れます。~/.hermes とは分離）
 npm test && npm run typecheck && npm run lint
 ```
 

@@ -47,7 +47,7 @@ Tomo 本身不针对任何学校；来自 [tomo-packs](https://github.com/tkyu-l
 ```sh
 source scripts/dev-env.sh      # 项目内的缓存和 HERMES_HOME
 npm install
-npm run dev                    # 启动应用（它会把锁定版本的 Hermes 装进 .dev/engine，与 ~/.hermes 隔离）
+npm run dev                    # 启动应用（它会把锁定版本的 Hermes 装进 .dev/tomo-data/engine，与 ~/.hermes 隔离）
 npm test && npm run typecheck && npm run lint
 ```
 

@@ -37,7 +37,7 @@ export const HERMES_VERSION = HERMES_PIN.tag.replace(/^v/, '')
 
 export interface ControllerOptions {
   paths: TomoPaths
-  /** A fixed engine (tests). Without it, `engine` installs Hermes (app: Tomo's folder; development: .dev/engine). */
+  /** A fixed engine (tests). Without it, `engine` installs Hermes (app: Tomo's folder; development: .dev/tomo-data/engine). */
   runtime?: HermesRuntime
   engine?: EngineInstaller
   encryptor: Encryptor

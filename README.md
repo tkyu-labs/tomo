@@ -51,7 +51,7 @@ Requirements: Node.js 22+, Git.
 ```sh
 source scripts/dev-env.sh      # project-local caches and HERMES_HOME
 npm install
-npm run dev                    # start the app (it installs the pinned Hermes into .dev/engine, isolated from any ~/.hermes)
+npm run dev                    # start the app (it installs the pinned Hermes into .dev/tomo-data/engine, isolated from any ~/.hermes)
 npm test && npm run typecheck && npm run lint
 ```
 

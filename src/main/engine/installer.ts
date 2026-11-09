@@ -394,7 +394,7 @@ export class EngineInstaller {
   }
 }
 
-/** The engine in use in an engine folder (development and tests: <repo>/.dev/engine), from its installed.json. */
+/** The engine in use in an engine folder (development and tests: <repo>/.dev/tomo-data/engine), from its installed.json. */
 export function installedRuntime(engineDir: string, platform: NodeJS.Platform = process.platform): HermesRuntime {
   let dir = ''
   try { dir = (JSON.parse(readFileSync(join(engineDir, 'installed.json'), 'utf8')) as EngineMarker).dir ?? '' } catch { /* not installed yet */ }

@@ -8,6 +8,7 @@ import { htmlLang, LocaleContext, type Locale } from './i18n'
 import { Memory } from './settings/Memory'
 import { Settings } from './settings/Settings'
 import { MigrationScreen } from './setup/Migration'
+import { EngineSetupScreen } from './setup/EngineSetup'
 import { UnlockScreen } from './setup/Portable'
 import { Setup } from './setup/Setup'
 import { Sidebar, type View } from './Sidebar'
@@ -47,6 +48,8 @@ export function App() {
     setLocaleState(l)
     void window.tomo.setPrefs({ locale: l })
   }, [])
+  // "The AI engine is ready" stays for a moment, then the chat
+  const refreshSoon = useCallback(() => { setTimeout(() => void refresh(), 1200) }, [refresh])
   const setPrefs = useCallback(async (p: Partial<Prefs>) => {
     await window.tomo.setPrefs(p)
     await refresh()
@@ -166,6 +169,9 @@ export function App() {
           <UnlockScreen onUnlocked={() => void refresh()} />
         ) : !state.setupDone || state.hatchPending ? (
           <Setup state={state} refresh={refresh} onDone={() => void refresh()} />
+        ) : !state.engine.installed ? (
+          // after setup, an engine that is still being installed has its own screen (the chat opens when it is done)
+          <EngineSetupScreen initial={state.engine.progress} onDone={refreshSoon} />
         ) : (
           <div className="app-shell page-mode">
             <Sidebar view={view} onView={setView} pack={state.pack} sessions={rows} titles={titles} />

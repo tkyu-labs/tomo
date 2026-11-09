@@ -130,7 +130,7 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
         </div>
       </header>
       <div className="chat-scroll" ref={scrollRef}>
-        {status.kind !== 'ready' && <EngineStatus kind={status.kind} progress={status.progress} failedPrep={status.progress?.stage === 'error'} />}
+        {status.kind !== 'ready' && <EngineStatus kind={status.kind} />}
         {!session?.messages.length && topic && (
           <div className="topic-empty">
             <div className="topic-icon"><Icon name={isIconName(topic.icon) ? topic.icon : 'chat'} size={24} /></div>

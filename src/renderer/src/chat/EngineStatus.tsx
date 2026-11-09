@@ -1,13 +1,13 @@
-// The chat while the AI engine is not ready (after setup): never a dead input without a word. Preparing (the
-// engine is still being installed) shows its progress; starting shows that it is on its way and, past a minute, that
-// it is slower than usual; failed says so plainly. Slow and failed offer Try again and Copy diagnostics. Memory,
+// The chat while the AI engine is not ready (after setup): never a dead input without a word. (An engine that is
+// still being installed has its own screen: ../setup/EngineSetup.tsx.) Starting shows that it is on its way and, past
+// a minute, that it is slower than usual; failed says so plainly. Slow and failed offer Try again and Copy diagnostics. Memory,
 // Settings and the school pack stay usable meanwhile; only asking waits.
 import { useEffect, useState } from 'react'
 import type { AppState, EngineProgress } from '@shared/ipc'
 import { useCopy } from '../i18n'
 import { Icon } from '../ui/Icon'
 
-export type EngineStatusKind = 'ready' | 'preparing' | 'starting' | 'slow' | 'failed'
+export type EngineStatusKind = 'ready' | 'starting' | 'slow' | 'failed'
 const SLOW_AFTER_MS = 60_000
 
 /** What the chat shows for the engine, with live install progress and the "slower than usual" timer. */
@@ -26,30 +26,18 @@ export function useEngineStatus(engine: AppState['engine']): { kind: EngineStatu
   return { kind: engineStatusKind(engine, progress, slowFor === key), progress }
 }
 
-/** The rule (pure, unit-tested): failed before preparing before starting; slow only after a minute of starting. */
+/** The rule (pure, unit-tested): failed before starting; slow only after a minute of starting. */
 export function engineStatusKind(engine: Pick<AppState['engine'], 'state' | 'installed' | 'error'>, progress: EngineProgress | undefined, slow: boolean): EngineStatusKind {
   if (engine.state === 'ready') return 'ready'
   if (engine.error || progress?.stage === 'error') return 'failed'
-  if (!engine.installed && progress && progress.stage !== 'done') return 'preparing'
   return slow ? 'slow' : 'starting'
 }
 
-export function EngineStatus({ kind, progress, failedPrep }: { kind: Exclude<EngineStatusKind, 'ready'>; progress?: EngineProgress; failedPrep: boolean }) {
+export function EngineStatus({ kind }: { kind: Exclude<EngineStatusKind, 'ready'> }) {
   const c = useCopy()
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
-  const stage = progress && {
-    download: c('Downloading the AI engine', '正在下载 AI 引擎', 'AI エンジンをダウンロード中'),
-    unpack: c('Unpacking', '正在解压', '展開中'),
-    install: c('Installing Python and its packages', '正在安装 Python 和依赖包', 'Python とパッケージをインストール中'),
-    browser: c('Installing the browser part', '正在安装浏览器组件', 'ブラウザ部品をインストール中'),
-    done: '', error: '',
-  }[progress.stage]
   const copy = {
-    preparing: {
-      title: c('Getting the AI engine ready', '正在准备 AI 引擎', 'AI エンジンを準備しています'),
-      text: c('Only needed once: Tomo downloads and installs it. Meanwhile you can look at Settings, Memory or your school pack.', '只有第一次需要：Tomo 正在下载并安装。在这期间可以先看看设置、记忆或学校能力包。', '最初の一度だけ必要です。Tomo がダウンロードしてインストールしています。その間、設定・メモリー・学校パックを見られます。'),
-    },
     starting: {
       title: c('Starting the AI engine…', '正在启动 AI 引擎…', 'AI エンジンを起動しています…'),
       text: c('This usually takes a few seconds.', '通常只需要几秒钟。', '通常は数秒で終わります。'),
@@ -65,7 +53,7 @@ export function EngineStatus({ kind, progress, failedPrep }: { kind: Exclude<Eng
   }[kind]
   const retry = async () => {
     setBusy(true)
-    try { await (failedPrep ? window.tomo.retryEnginePrep() : window.tomo.restartEngine()) } catch { /* the state says what happened */ } finally { setBusy(false) }
+    try { await window.tomo.restartEngine() } catch { /* the state says what happened */ } finally { setBusy(false) }
   }
   const copyDiagnostics = async () => {
     await navigator.clipboard.writeText(await window.tomo.diagnostics())
@@ -79,12 +67,6 @@ export function EngineStatus({ kind, progress, failedPrep }: { kind: Exclude<Eng
         <strong>{copy.title}</strong>
       </div>
       <p>{copy.text}</p>
-      {kind === 'preparing' && (
-        <div className="engine-status-progress">
-          <div className="engine-status-bar"><span style={{ width: `${Math.max(2, progress?.percent ?? 0)}%` }} /></div>
-          <span>{stage} · {progress?.percent ?? 0} %</span>
-        </div>
-      )}
       {(kind === 'slow' || kind === 'failed') && (
         <div className="engine-status-actions">
           <button className="secondary" data-testid="engine-diagnostics" onClick={() => void copyDiagnostics()}>

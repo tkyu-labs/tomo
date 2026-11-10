@@ -142,7 +142,7 @@ export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: 
         <section className="settings-section" data-testid="study">
           <h2>{c('User study', '用户实验', 'ユーザー調査')}</h2>
           <div className="setting-row">
-            <div><strong>{c('Answer mode', '回答模式', '回答モード')}</strong><span>{c('Set by the study operator. Information chain shows where the answer is and leaves the last step to you.', '由实验负责人设置。“信息链”会告诉你答案在哪里、怎么找，最后一步由你完成。', '調査担当者が設定します。「情報チェーン」は答えの場所と調べ方を示し、最後の一歩はあなたに任せます。')}</span></div>
+            <div><strong>{c('Answer mode', '回答模式', '回答モード')}</strong><span>{c('Direct answer gives you the answer itself; information chain shows where the answer is and how to find it, and leaves the last step to you.', '“直接回答”直接给出答案；“信息链”告诉你答案在哪里、怎么找，最后一步由你完成。', '「直接回答」は答えそのものを示します。「情報チェーン」は答えの場所と調べ方を示し、最後の一歩はあなたに任せます。')}</span></div>
             <div className="segmented" role="radiogroup" aria-label={c('Answer mode', '回答模式', '回答モード')}>
               {([['direct', c('Direct answer', '直接回答', '直接回答')], ['chain', c('Information chain', '信息链', '情報チェーン')]] as const).map(([v, label]) => (
                 <button key={v} role="radio" data-testid={`mode-${v}`} aria-checked={state.answerMode === v} className={state.answerMode === v ? 'active' : ''} onClick={() => void run('mode', () => window.tomo.setAnswerMode(v))}>{label}</button>

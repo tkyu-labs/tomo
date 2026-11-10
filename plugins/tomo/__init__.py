@@ -3,7 +3,7 @@
 * `tomo_card(kind, title, data)` lets the model hand Tomo a card (course table, procedure steps, deadlines, sources,
   information chain). The window renders it from the `tool.start` arguments; the schema check below makes a
   malformed card fail loudly instead of rendering broken markup.
-* The answer mode (direct answer / information chain, chosen by the study operator in Tomo) is read from
+* The answer mode (direct answer / information chain, the student's choice in Tomo's Settings) is read from
   `$HERMES_HOME/tomo/answer-mode.json` on every turn and injected through `pre_llm_call`.
 * One browser at a time: Tomo's browser profile can be held by one Chrome only, so a chat that uses the browser
   first closes the browser sessions of other chats (`browser_single_owner` middleware).

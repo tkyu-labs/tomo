@@ -196,7 +196,7 @@ export class AppController {
     this.settings.update((s) => { s.prefs = { ...s.prefs, ...prefs } })
   }
 
-  /** Chosen by the study operator; the tomo plugin reads it on every turn. */
+  /** The student's choice (Settings); the tomo plugin reads it on every turn. */
   setAnswerMode(mode: AnswerMode): void {
     this.settings.update((s) => { s.answerMode = mode })
     writeAnswerMode(this.opts.paths.hermesHome, mode)

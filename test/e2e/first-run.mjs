@@ -147,9 +147,11 @@ try {
   await next() // hatch page 1
   await app.waitFor($('.hatch-page'))
   if (PACK !== 'example-u') {
-    // a real pack: give the name and student number, skip the rest, walk to the summary
-    await type('.hatch-aliases input:nth-child(1)', 'Lin Mei')
-    await type('.hatch-aliases input:nth-child(2)', 'リン メイ')
+    // a real pack: give the name and student number, skip the rest, walk to the summary (a pack may ask for the name to
+    // be called by on its own, one input, besides the registered name and furigana)
+    if (await app.evaluate(`!!document.querySelector('.hatch-aliases.n1')`)) await type('.hatch-aliases.n1 input', 'Mei')
+    await type('.hatch-aliases.n2 input:nth-child(1)', 'Lin Mei')
+    await type('.hatch-aliases.n2 input:nth-child(2)', 'リン メイ')
     await type('#hatch-student_number', '23B0001')
     report.hatchPages = 1
     while (await app.evaluate(`!document.querySelector('.user-md')`)) { await hoverCheck(); await next(); report.hatchPages++ }

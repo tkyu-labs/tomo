@@ -33,6 +33,8 @@ export interface Settings {
   trayHintShown?: boolean
   /** Settings → Browser: Tomo's browser window closes after this many idle minutes (default 2). */
   browserIdleMinutes?: number
+  /** Chats the student pinned to the top of Recent chats (stored ids, newest pin first; Hermes has no pin). */
+  pinnedChats?: string[]
 }
 
 export const DEFAULT_SETTINGS: Settings = {

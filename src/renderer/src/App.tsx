@@ -11,7 +11,7 @@ import { MigrationScreen } from './setup/Migration'
 import { EngineSetupScreen } from './setup/EngineSetup'
 import { UnlockScreen } from './setup/Portable'
 import { Setup } from './setup/Setup'
-import { Sidebar, type View } from './Sidebar'
+import { Sidebar, type ChatActions, type View } from './Sidebar'
 import { Banner, bannerKey, type BannerNotice } from './ui/Banner'
 import { ScaleRoot } from './ui/scale'
 
@@ -139,6 +139,24 @@ export function App() {
     }
   }
 
+  // Recent chats' menu. Rename also updates the open chat's title (live titles win over the list's).
+  const chatActions: ChatActions = {
+    rename: (id, title) => {
+      setSessions((all) => (all[id] ? { ...all, [id]: { ...all[id]!, title } } : all))
+      void window.tomo.renameSession(id, title).catch(() => undefined).finally(loadRows)
+    },
+    pin: (id, pinned) => { void window.tomo.pinSession(id, pinned).finally(loadRows) },
+    remove: (id) => {
+      void window.tomo.deleteSession(id).catch(() => undefined).finally(() => {
+        setSessions((all) => { const rest = { ...all }; delete rest[id]; return rest })
+        unmaskers.current.delete(id)
+        // the open chat was deleted: a new chat
+        setView((v) => (v.kind === 'chat' && v.sessionId === id ? { kind: 'chat' } : v))
+        loadRows()
+      })
+    },
+  }
+
   const titles = useMemo(() => Object.fromEntries(Object.values(sessions).filter((s) => s.title).map((s) => [s.id, s.title])), [sessions])
 
   // one banner at a time: a ready app update first, then a pack update waiting for review, then pack news
@@ -174,7 +192,7 @@ export function App() {
           <EngineSetupScreen initial={state.engine.progress} onDone={refreshSoon} />
         ) : (
           <div className="app-shell page-mode">
-            <Sidebar view={view} onView={setView} pack={state.pack} sessions={rows} titles={titles} />
+            <Sidebar view={view} onView={setView} pack={state.pack} sessions={rows} titles={titles} actions={chatActions} />
             <div className="main-column">
             {notice && bannerKey(notice) !== dismissed && <Banner notice={notice} onAction={onBanner} onDismiss={() => setDismissed(bannerKey(notice))} />}
             {view.kind === 'settings' ? (

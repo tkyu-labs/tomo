@@ -2,9 +2,9 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import {
   faArrowsRotate, faArrowUp, faArrowUpRightFromSquare, faBell, faBookmark, faCalendar, faCheck, faChevronLeft,
-  faChevronRight, faCircleInfo, faCircleStop, faClock, faComment, faCopy, faCube, faEye, faEyeSlash, faFileLines, faGear,
-  faGraduationCap, faKey, faLanguage, faLock, faMagnifyingGlass, faMicrochip, faPlus, faSearch, faShieldHalved,
-  faTableColumns, faTrashCan, faWandMagicSparkles, faXmark,
+  faChevronRight, faCircleInfo, faCircleStop, faClock, faComment, faCopy, faCube, faEllipsis, faEye, faEyeSlash, faFileLines, faGear,
+  faGraduationCap, faKey, faLanguage, faLock, faMagnifyingGlass, faMicrochip, faPen, faPlus, faSearch, faShieldHalved,
+  faTableColumns, faThumbtack, faTrashCan, faWandMagicSparkles, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 
 // Font Awesome Free, solid only. Pack icon names (tomo-packs schema) map here too.
@@ -15,6 +15,7 @@ const icons = {
   chevron: faChevronRight, info: faCircleInfo, calendar: faCalendar, graduation: faGraduationCap, stop: faCircleStop,
   close: faXmark, lock: faLock, box: faCube, key: faKey, cpu: faMicrochip, refresh: faArrowsRotate, trash: faTrashCan,
   eye: faEye, 'eye-slash': faEyeSlash, copy: faCopy, find: faSearch,
+  pin: faThumbtack, pen: faPen, more: faEllipsis,
 } satisfies Record<string, IconDefinition>
 
 export type IconName = keyof typeof icons

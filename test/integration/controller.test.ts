@@ -107,6 +107,28 @@ describe('busy while a turn runs (closing with "Quit Tomo" asks first)', () => {
   })
 })
 
+describe('recent chats: rename, pin, delete', () => {
+  it('renames (identifiers masked), pins to the top and deletes an open chat for good', async () => {
+    const a = await ctl.createSession()
+    await turn(a, 'Hello from chat A')
+    const b = await ctl.createSession()
+    await turn(b, 'Hello from chat B')
+    await ctl.renameSession(a, 'Notes of Lin Mei')
+    const renamed = (await ctl.listSessions()).find((r) => r.id === a)
+    expect(renamed?.title).toBe('Notes of {{FULL_NAME}}')
+    ctl.pinSession(a, true)
+    let rows = await ctl.listSessions()
+    expect(rows[0]).toMatchObject({ id: a, pinned: true })
+    expect(rows.find((r) => r.id === b)?.pinned).toBe(false)
+    // b is still open in the engine: Hermes refuses to delete a live chat, so Tomo closes it first
+    await ctl.deleteSession(b)
+    await ctl.deleteSession(a)
+    rows = await ctl.listSessions()
+    expect(rows.some((r) => r.id === a || r.id === b)).toBe(false)
+    expect(readFileSync(join(dir, 'data', 'settings.json'), 'utf8')).not.toContain(a)
+  })
+})
+
 describe('an open chat across an engine restart, and kept records', () => {
   it('continues the chat after a restart (the window keeps the stored id; the runtime id is resumed)', async () => {
     const id = await ctl.createSession()

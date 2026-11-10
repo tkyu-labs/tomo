@@ -887,9 +887,41 @@ export class AppController {
 
   async listSessions(): Promise<SessionRow[]> {
     const res = await this.hermes!.rpc.request('session.list', { limit: 50 })
-    return res.sessions
+    const pins = this.settings.read().pinnedChats ?? []
+    const rows = res.sessions
       .filter((r) => r.title !== 'Tomo provider check')
-      .map((r) => ({ id: r.id, title: this.masker.mask(r.title || r.preview || ''), startedAt: r.started_at, messageCount: r.message_count }))
+      .map((r) => ({ id: r.id, title: this.masker.mask(r.title || r.preview || ''), startedAt: r.started_at, messageCount: r.message_count, pinned: pins.includes(r.id) }))
+    // pinned first (in pin order), then the rest as Hermes lists them (newest first)
+    return [...rows.filter((r) => r.pinned).sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id)), ...rows.filter((r) => !r.pinned)]
+  }
+
+  async renameSession(sessionId: string, title: string): Promise<void> {
+    const t = title.trim()
+    if (!t) return
+    // the name goes into Hermes' database: identifiers typed into it become placeholders like everything else
+    await this.withSession(sessionId, (id) => this.readyRpc.request('session.title', { session_id: id, title: this.masker.mask(t) }))
+  }
+
+  pinSession(sessionId: string, pinned: boolean): void {
+    this.settings.update((s) => {
+      const rest = (s.pinnedChats ?? []).filter((x) => x !== sessionId)
+      s.pinnedChats = pinned ? [sessionId, ...rest] : rest
+    })
+  }
+
+  /** Deletes a chat for good (Hermes' session and transcript). Hermes refuses to delete a chat that is open in the
+   * engine, so an open one is stopped and closed first. */
+  async deleteSession(sessionId: string): Promise<void> {
+    const runtime = this.runtimeIds.get(sessionId)
+    if (runtime) {
+      if (this.runningTurns.has(sessionId)) await this.readyRpc.request('session.interrupt', { session_id: runtime }).catch(() => undefined)
+      await this.readyRpc.request('session.close', { session_id: runtime }).catch(() => undefined)
+      this.runtimeIds.delete(sessionId)
+      this.storedIds.delete(runtime)
+      this.runningTurns.delete(sessionId)
+    }
+    await this.readyRpc.request('session.delete', { session_id: sessionId })
+    this.pinSession(sessionId, false)
   }
 
   /**
@@ -1035,6 +1067,7 @@ export class AppController {
     await this.stopEngine()
     if (scope === 'chats') {
       for (const f of ['state.db', 'state.db-wal', 'state.db-shm', 'sessions']) rmSync(join(this.opts.paths.hermesHome, f), { recursive: true, force: true })
+      this.settings.update((st) => { st.pinnedChats = [] })
       await this.startEngine(true)
       return
     }

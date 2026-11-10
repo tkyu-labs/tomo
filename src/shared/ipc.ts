@@ -182,6 +182,8 @@ export interface SessionRow {
   title: string
   startedAt?: number
   messageCount?: number
+  /** Pinned to the top of Recent chats. */
+  pinned?: boolean
 }
 
 export interface HistoryMessage {
@@ -247,6 +249,10 @@ export interface TomoApi {
   history(sessionId: string): Promise<HistoryMessage[]>
   send(sessionId: string, text: string, topic?: string): Promise<void>
   interrupt(sessionId: string): Promise<void>
+  /** Recent chats' menu: rename, pin / unpin, delete (for good: the engine's copy too). */
+  renameSession(sessionId: string, title: string): Promise<void>
+  pinSession(sessionId: string, pinned: boolean): Promise<void>
+  deleteSession(sessionId: string): Promise<void>
   onChatEvent(cb: (sessionId: string, e: ChatEvent) => void): () => void
   onEngineRequest(cb: (r: EngineRequest) => void): () => void
   respond(id: string, result: unknown): Promise<void>
@@ -338,6 +344,9 @@ export const IPC = {
   history: 'tomo:history',
   send: 'tomo:send',
   interrupt: 'tomo:interrupt',
+  renameSession: 'tomo:rename-session',
+  pinSession: 'tomo:pin-session',
+  deleteSession: 'tomo:delete-session',
   chatEvent: 'tomo:chat-event',
   engineRequest: 'tomo:engine-request',
   respond: 'tomo:respond',

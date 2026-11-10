@@ -54,7 +54,19 @@ describe('pack updates', () => {
     b.permissions.computer_use = true
     b.permissions.records = [...(a.permissions.records ?? []), { id: 'portal.grades', origin: 'portal.example-u.ac.jp' }]
     expect(addedAccess(a, a)).toEqual([])
-    expect(addedAccess(a, b)).toEqual(['website: lib.example-u.ac.jp', 'personal data: library_loans', 'kept record: portal.grades (portal.example-u.ac.jp)', 'computer use'])
+    expect(addedAccess(a, b)).toEqual([
+      { host: 'lib.example-u.ac.jp', what: ['website'] },
+      { host: 'portal.example-u.ac.jp', ...(a.permissions.personal_names?.['portal.example-u.ac.jp'] ? { site: a.permissions.personal_names['portal.example-u.ac.jp'] } : {}), what: ['records'] },
+      { what: ['personal-data'], items: ['library_loans'] },
+      { what: ['computer-use'] },
+    ])
+    // a new yearly site: one line with everything it brings, named as the pack names it
+    const c = structuredClone(a)
+    c.permissions.browser_origins = [...c.permissions.browser_origins, 'moodle{year}.example-u.ac.jp']
+    c.permissions.personal_origins = [...(c.permissions.personal_origins ?? []), 'moodle{year}.example-u.ac.jp']
+    c.permissions.personal_names = { ...c.permissions.personal_names, 'moodle{year}.example-u.ac.jp': 'Moodle' }
+    c.permissions.content_images = { 'moodle{year}.example-u.ac.jp': ['/pluginfile.php/*/question/*', '/pluginfile.php/*/mod_resource/*'] }
+    expect(addedAccess(a, c)).toEqual([{ host: 'moodle{year}.example-u.ac.jp', site: 'Moodle', what: ['sign-in', 'personal', 'images'] }])
   })
 
   it('reads the newest changelog section', () => {
@@ -104,7 +116,7 @@ describe('pack updates', () => {
     const t = setup('auto', remote('0.1.0'), release('0.1.0', (y) => y.replace('network: [www.example-u.ac.jp]', 'network: [www.example-u.ac.jp, lib.example-u.ac.jp]')))
     await t.up.check()
     expect(t.version()).toBe('0.0.1')
-    expect(t.up.state.available).toMatchObject({ version: '0.1.0', addedAccess: ['website: lib.example-u.ac.jp'] })
+    expect(t.up.state.available).toMatchObject({ version: '0.1.0', addedAccess: [{ host: 'lib.example-u.ac.jp', what: ['website'] }] })
     await t.up.install()
     expect(t.version()).toBe('0.1.0')
     expect(t.installed).toEqual(['0.1.0'])

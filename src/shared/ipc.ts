@@ -72,7 +72,7 @@ export interface PackUpdateState {
   checking: boolean
   checkedAt?: number
   /** A newer release, verified and waiting: for the student's OK (it adds access) or because updates are manual. */
-  available?: { version: string; addedAccess: string[]; notes: string[]; hatchChanged: boolean }
+  available?: { version: string; addedAccess: AccessItem[]; notes: string[]; hatchChanged: boolean }
   /** The update installed last (automatically or after the OK): shown once as "updated". */
   installed?: { version: string; at: number; notes: string[]; hatchChanged: boolean }
   /** A newer pack needs a newer Tomo (`requires.tomo`): it waits until Tomo is updated. */
@@ -175,6 +175,17 @@ export interface TaskUpdate {
 export interface BrowserInfo {
   name: 'Google Chrome' | 'Microsoft Edge'
   path: string
+}
+
+/** What a pack update adds, one line per site, in words for the student (the review before it installs). */
+export type AccessKind = 'website' | 'sign-in' | 'personal' | 'images' | 'records' | 'personal-data' | 'computer-use'
+export interface AccessItem {
+  /** the site as the pack names it (CampusSquare, Moodle) or its host; absent for access not tied to a site */
+  site?: string
+  host?: string
+  what: AccessKind[]
+  /** personal-data kinds (grades, …) */
+  items?: string[]
 }
 
 export interface SessionRow {

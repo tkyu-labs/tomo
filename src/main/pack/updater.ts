@@ -8,27 +8,40 @@
 // skills apply from the next question.
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { PackManifest } from '@shared/pack/types'
-import type { PackUpdateMode, PackUpdateState } from '@shared/ipc'
+import { personalSiteName, type PackManifest } from '@shared/pack/types'
+import type { AccessItem, AccessKind, PackUpdateMode, PackUpdateState } from '@shared/ipc'
 import { installPack, loadPack, type LoadedPack } from './pack'
 import { lockDigest, remotePack, stageRemotePack, tomoSatisfies, type RemotePack } from './remote'
 
 const SIX_HOURS = 6 * 60 * 60 * 1000
 const FIRST_CHECK_DELAY = 20_000
 
-/** Access a new manifest asks for that the old one does not have (empty: the update keeps the same access). */
-export function addedAccess(oldM: PackManifest, newM: PackManifest): string[] {
+/** Access a new manifest asks for that the old one does not have (empty: the update keeps the same access), one item
+ * per site with what is new there, so the student reads "Moodle: sign in, read your data, images in questions and
+ * material" instead of a list of patterns. */
+export function addedAccess(oldM: PackManifest, newM: PackManifest): AccessItem[] {
   const o = oldM.permissions, n = newM.permissions
-  const added = (kind: string, a: string[] = [], b: string[] = []) => b.filter((x) => !a.includes(x)).map((x) => `${kind}: ${x}`)
-  return [
-    ...added('website', o.network, n.network),
-    ...added('sign-in site', o.browser_origins, n.browser_origins),
-    ...added('personal-data site', o.personal_origins, n.personal_origins),
-    ...added('images it may look at', Object.entries(o.content_images ?? {}).flatMap(([s, ps]) => ps.map((p) => s + p)), Object.entries(n.content_images ?? {}).flatMap(([s, ps]) => ps.map((p) => s + p))),
-    ...added('personal data', o.personal_data, n.personal_data),
-    ...added('kept record', (o.records ?? []).map((r) => `${r.id} (${r.origin})`), (n.records ?? []).map((r) => `${r.id} (${r.origin})`)),
-    ...(n.computer_use && !o.computer_use ? ['computer use'] : []),
-  ]
+  const bySite = new Map<string, Set<AccessKind>>()
+  const add = (kind: AccessKind, before: string[] = [], after: string[] = []) => {
+    for (const host of after) if (!before.includes(host)) (bySite.get(host) ?? bySite.set(host, new Set()).get(host)!).add(kind)
+  }
+  add('website', o.network, n.network)
+  add('sign-in', o.browser_origins, n.browser_origins)
+  add('personal', o.personal_origins, n.personal_origins)
+  // a site gains images when any of its image patterns is new
+  const images = (m?: Record<string, string[]>) => Object.entries(m ?? {}).flatMap(([site, ps]) => ps.map((p) => `${site} ${p}`))
+  const newImages = images(n.content_images).filter((x) => !images(o.content_images).includes(x)).map((x) => x.split(' ')[0]!)
+  add('images', [], [...new Set(newImages)])
+  const records = (m: PackManifest['permissions']) => (m.records ?? []).map((r) => `${r.origin} ${r.id}`)
+  add('records', [], [...new Set(records(n).filter((x) => !records(o).includes(x)).map((x) => x.split(' ')[0]!))])
+  const out: AccessItem[] = [...bySite].map(([host, what]) => {
+    const site = personalSiteName(newM, host)
+    return { host, ...(site !== host ? { site } : {}), what: [...what] }
+  })
+  const data = (n.personal_data ?? []).filter((x) => !(o.personal_data ?? []).includes(x))
+  if (data.length) out.push({ what: ['personal-data'], items: data })
+  if (n.computer_use && !o.computer_use) out.push({ what: ['computer-use'] })
+  return out
 }
 
 /** The notes of the newest section of a pack's CHANGELOG.md ("## 0.1.1 …" followed by "- …" lines). */

@@ -1,7 +1,7 @@
 // Settings → School pack: the installed pack, how its updates are handled (automatic / manual), the last check, an
 // update that is available or waiting for review, and what changed in the last update.
 import { useState } from 'react'
-import type { AppState, PackUpdateMode } from '@shared/ipc'
+import type { AccessItem, AccessKind, AppState, PackUpdateMode } from '@shared/ipc'
 import { pick } from '@shared/pack/types'
 import { useCopy, useLocale } from '../i18n'
 import { Icon } from '../ui/Icon'
@@ -10,6 +10,21 @@ type Run = (label: string, fn: () => Promise<unknown>, done?: string) => Promise
 
 export function PackSettings({ state, busy, run, reviewOpen, onReview }: { state: AppState; busy: string | null; run: Run; reviewOpen: boolean; onReview: (open: boolean) => void }) {
   const c = useCopy()
+  // one plain line per site: "Moodle: sign in in the browser, read your data (with your OK once), …"
+  const kindText: Record<AccessKind, string> = {
+    website: c('look things up on its pages', '查阅它的网页', 'ページを調べる'),
+    'sign-in': c('open it in Tomo\'s browser, where you sign in yourself', '在 Tomo 的浏览器里打开（由你自己登录）', 'Tomo のブラウザで開く（サインインはご自身で）'),
+    personal: c('read your personal data there, if you allow it (asked once)', '在你同意后读取那里的个人资料（只问一次）', '許可があればそこにある個人情報を読む（確認は一度だけ）'),
+    images: c('look at images in questions and course material', '查看题目和课件里的图片', '問題や教材の画像を見る'),
+    records: c('keep some of its pages on this computer, encrypted', '把其中部分页面加密保存在这台电脑上', '一部のページを暗号化してこのコンピューターに保存する'),
+    'personal-data': c('new kinds of personal data', '新的个人资料类别', '新しい種類の個人情報'),
+    'computer-use': c('operate apps on your computer, after asking you', '在征得你同意后操作电脑上的应用', '確認のうえでコンピューターのアプリを操作する'),
+  }
+  const accessLine = (a: AccessItem) => {
+    const what = a.what.map((k) => kindText[k]).join(c(', ', '、', '、'))
+    const where = a.site ? c(`${a.site} (${a.host})`, `${a.site}（${a.host}）`, `${a.site}（${a.host}）`) : a.host
+    return <>{where ? <strong>{where}</strong> : null}{where ? c(': ', '：', '：') : null}{what}{a.items?.length ? <> — <code>{a.items.join(', ')}</code></> : null}</>
+  }
   const { locale } = useLocale()
   const pack = state.pack
   const u = state.packUpdate
@@ -107,7 +122,7 @@ export function PackSettings({ state, busy, run, reviewOpen, onReview }: { state
             <div className="modal-icon"><Icon name="shield" size={22} /></div>
             <h2>{c(`${name} ${u.available.version} adds access`, `${name} ${u.available.version} 新增了访问权限`, `${name} ${u.available.version} はアクセスを追加します`)}</h2>
             <p className="modal-intro">{c('The update is signed by tomo-packs. With it, Tomo may also use:', '此更新已由 tomo-packs 签名。更新后 Tomo 还可以使用：', 'この更新は tomo-packs により署名されています。更新すると次も利用できるようになります：')}</p>
-            <ul className="pack-notes">{u.available.addedAccess.map((a) => <li key={a}><code>{a}</code></li>)}</ul>
+            <ul className="pack-notes">{u.available.addedAccess.map((a, i) => <li key={i}>{accessLine(a)}</li>)}</ul>
             {u.available.notes.length > 0 && <><p className="modal-intro">{c("What's new", '更新内容', '更新内容')}</p><ul className="pack-notes">{u.available.notes.slice(0, 6).map((n) => <li key={n}>{n}</li>)}</ul></>}
             <div className="modal-actions">
               <button className="secondary" onClick={() => onReview(false)}>{c('Not now', '暂不更新', '今はしない')}</button>

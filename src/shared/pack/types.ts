@@ -106,7 +106,8 @@ export function hostMatches(host: string, origin: string): boolean {
 /** The name to show for a personal-data site (its pack name, else the host). */
 export function personalSiteName(manifest: PackManifest | undefined, host: string): string {
   const names = manifest?.permissions.personal_names ?? {}
-  const key = Object.keys(names).find((o) => hostMatches(host, o))
+  // the site as written in the pack (moodle{year}.…) or a real host on it (moodle2026.…)
+  const key = Object.keys(names).find((o) => o.toLowerCase() === host.toLowerCase() || hostMatches(host, o))
   return key ? names[key]! : host
 }
 

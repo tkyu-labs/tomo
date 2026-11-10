@@ -2,9 +2,14 @@
 // Builds React elements only (never raw HTML), so model output cannot inject markup.
 import type { ReactNode } from 'react'
 
-function inline(text: string, key = 0): ReactNode[] {
+// a bare web address the model wrote without https:// (syllabus.shonan-it.ac.jp/…): common endings only, so file
+// names (report.pdf) and abbreviations stay text; stops at spaces, brackets and Japanese punctuation
+const BARE_HOST = String.raw`(?<![\w@/.-])((?:[a-z0-9-]+\.)+(?:ac\.jp|co\.jp|go\.jp|lg\.jp|or\.jp|ne\.jp|jp|com|org|net|edu|io)(?:\/[^\s)）」』、。，]*)?)(?![\w-])`
+
+/** Inline Markdown (code, bold, italic, links, web addresses) as React elements. */
+export function inline(text: string, key = 0): ReactNode[] {
   const out: ReactNode[] = []
-  const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))|(https?:\/\/[^\s)]+)/g
+  const re = new RegExp(String.raw`(\`[^\`]+\`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))|(https?:\/\/[^\s)）」』、。，]+)|` + BARE_HOST, 'g')
   let last = 0
   let m: RegExpExecArray | null
   let i = 0
@@ -16,6 +21,7 @@ function inline(text: string, key = 0): ReactNode[] {
     else if (m[3]) out.push(<em key={k}>{m[3].slice(1, -1)}</em>)
     else if (m[4]) out.push(<a key={k} href={m[5]} target="_blank" rel="noreferrer">{m[4].slice(1, m[4].indexOf(']'))}</a>)
     else if (m[6]) out.push(<a key={k} href={m[6]} target="_blank" rel="noreferrer">{m[6]}</a>)
+    else if (m[7]) out.push(<a key={k} href={`https://${m[7]}`} target="_blank" rel="noreferrer">{m[7]}</a>)
     last = m.index + m[0].length
   }
   if (last < text.length) out.push(text.slice(last))

@@ -20,3 +20,15 @@ describe('fallback mark', () => {
     expect(s.messages.at(-1)).toMatchObject({ role: 'assistant', fallback: { model: 'deepseek-chat' } })
   })
 })
+
+describe('the finished answer', () => {
+  it('replaces text streamed next to tool calls (e.g. a stray "{}") with the turn\'s answer', () => {
+    const s = run([{ kind: 'delta', text: '{}' }, { kind: 'delta', text: '\n\nThe answer' }, { kind: 'complete', text: 'The answer', status: 'complete' }])
+    expect(s.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'The answer', streaming: false })
+  })
+
+  it('keeps the streamed text of an interrupted turn', () => {
+    const s = run([{ kind: 'delta', text: 'Half an ans' }, { kind: 'complete', text: '', status: 'interrupted' }])
+    expect(s.messages[1]).toMatchObject({ role: 'assistant', text: 'Half an ans' })
+  })
+})

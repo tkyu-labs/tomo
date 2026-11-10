@@ -57,7 +57,10 @@ export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmaske
     case 'complete': {
       const m = ensure()
       m.text += unmasker.flush()
-      if (!m.text.trim() && e.text) m.text = unmask(e.text, values)
+      // The streamed text also holds what the model wrote next to its tool calls (Hermes' "interim" commentary,
+      // sometimes stray output like "{}"); the finished turn's text is the answer itself, so it replaces the stream.
+      if (e.text?.trim() && (e.status ?? 'complete') === 'complete') m.text = unmask(e.text, values)
+      else if (!m.text.trim() && e.text) m.text = unmask(e.text, values)
       m.streaming = false
       if (e.status === 'error' || e.error) msgs.push({ role: 'error', text: unmask(e.error ?? 'The AI provider returned an error.', values) })
       if (e.status === 'interrupted') msgs.push({ role: 'stopped' })

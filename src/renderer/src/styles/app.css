@@ -10,6 +10,10 @@
 .md-table { border-collapse: collapse; font-size: 13px; }
 .md-table th, .md-table td { border-bottom: var(--hairline) solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
 .md-table th { color: var(--text-muted); font-weight: 600; }
+/* column labels stay on one line (a narrow column like 単位 / Credits broke into two); cells still wrap */
+.md-table th { white-space: nowrap; }
+/* course cards: code, credits and period are short values, kept on one line */
+.card-course_table td:first-child, .card-course_table td:nth-child(4) { white-space: nowrap; }
 /* inside an answer: aligned with the answer text and the avatar's top edge (the base rule indents it by 42px) */
 .answer > .tool-summary.answer-tool { margin: 0 0 10px; }
 .tool-step-list { margin: 0; padding: 0 0 8px 21px; list-style: none; display: grid; gap: 3px; font-size: 12.5px; color: var(--text-muted); }

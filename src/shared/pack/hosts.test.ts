@@ -18,3 +18,12 @@ describe('pack sites', () => {
     expect(hostMatches('moodle2026.example-u.ac.jp.evil.com', site)).toBe(false)
   })
 })
+
+describe("What's new", () => {
+  it('shows the lines of the student language and the ones without a language', async () => {
+    const { notesFor } = await import('./types')
+    const notes = ['EN: New: Moodle', 'ZH: 新增 Moodle', 'JA: 新機能：Moodle', 'Fixed a typo']
+    expect(notesFor(notes, 'zh')).toEqual(['新增 Moodle', 'Fixed a typo'])
+    expect(notesFor(notes, 'en')).toEqual(['New: Moodle', 'Fixed a typo'])
+  })
+})

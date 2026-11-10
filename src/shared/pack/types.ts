@@ -117,3 +117,13 @@ export function personalSiteName(manifest: PackManifest | undefined, host: strin
 export function personalSiteNames(manifest: PackManifest | undefined): string[] {
   return [...new Set((manifest?.permissions.personal_origins ?? []).map((o) => personalSiteName(manifest, o)))]
 }
+
+/**
+ * A pack's "What's new" lines in the student's language. A CHANGELOG line may start with `EN:` / `ZH:` / `JA:`
+ * (one line per language, as the packs write it); lines without a prefix are shown in every language.
+ */
+export function notesFor(notes: string[], lang: Lang): string[] {
+  const prefix = /^(EN|ZH|JA):\s*/
+  const mine = notes.filter((n) => { const m = prefix.exec(n); return !m || m[1]!.toLowerCase() === lang })
+  return mine.map((n) => n.replace(prefix, ''))
+}

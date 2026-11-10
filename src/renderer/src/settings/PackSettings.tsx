@@ -2,7 +2,7 @@
 // update that is available or waiting for review, and what changed in the last update.
 import { useState } from 'react'
 import type { AccessItem, AccessKind, AppState, PackUpdateMode } from '@shared/ipc'
-import { pick } from '@shared/pack/types'
+import { notesFor, pick } from '@shared/pack/types'
 import { useCopy, useLocale } from '../i18n'
 import { Icon } from '../ui/Icon'
 
@@ -111,7 +111,7 @@ export function PackSettings({ state, busy, run, reviewOpen, onReview }: { state
         <div className="setting-row" data-testid="pack-whats-new">
           <div>
             <strong>{c(`What's new in ${u.installed.version}`, `${u.installed.version} 的更新内容`, `${u.installed.version} の更新内容`)}</strong>
-            {u.installed.notes.length ? <ul className="pack-notes">{u.installed.notes.slice(0, 6).map((n) => <li key={n}>{n}</li>)}</ul> : <span>{time(u.installed.at)}</span>}
+            {u.installed.notes.length ? <ul className="pack-notes">{notesFor(u.installed.notes, locale).slice(0, 8).map((n) => <li key={n}>{n}</li>)}</ul> : <span>{time(u.installed.at)}</span>}
             {u.installed.hatchChanged && <span>{c('This version asks some new first-run questions.', '这个版本新增了一些首次设置问题。', 'このバージョンでは初回設定の質問が追加されました。')}</span>}
           </div>
         </div>
@@ -123,7 +123,7 @@ export function PackSettings({ state, busy, run, reviewOpen, onReview }: { state
             <h2>{c(`${name} ${u.available.version} adds access`, `${name} ${u.available.version} 新增了访问权限`, `${name} ${u.available.version} はアクセスを追加します`)}</h2>
             <p className="modal-intro">{c('The update is signed by tomo-packs. With it, Tomo may also use:', '此更新已由 tomo-packs 签名。更新后 Tomo 还可以使用：', 'この更新は tomo-packs により署名されています。更新すると次も利用できるようになります：')}</p>
             <ul className="pack-notes">{u.available.addedAccess.map((a, i) => <li key={i}>{accessLine(a)}</li>)}</ul>
-            {u.available.notes.length > 0 && <><p className="modal-intro">{c("What's new", '更新内容', '更新内容')}</p><ul className="pack-notes">{u.available.notes.slice(0, 6).map((n) => <li key={n}>{n}</li>)}</ul></>}
+            {u.available.notes.length > 0 && <><p className="modal-intro">{c("What's new", '更新内容', '更新内容')}</p><ul className="pack-notes">{notesFor(u.available.notes, locale).slice(0, 8).map((n) => <li key={n}>{n}</li>)}</ul></>}
             <div className="modal-actions">
               <button className="secondary" onClick={() => onReview(false)}>{c('Not now', '暂不更新', '今はしない')}</button>
               <button className="primary" data-testid="pack-review-accept" onClick={() => { onReview(false); void install() }}>{c('Update', '更新', '更新')}</button>

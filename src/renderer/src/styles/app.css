@@ -126,7 +126,13 @@ html[data-platform="darwin"] .hatch-brand > * { -webkit-app-region: no-drag; }
 .identity-add .private-add-name { margin-top: 0; white-space: nowrap; }
 .tool-step-list .spinner.small { width: 10px; height: 10px; border-width: 1.5px; flex: none; }
 /* the chat while the AI engine is not ready (prototype: EngineStatusCard) */
-.engine-status { margin: 18px auto 8px; max-width: 560px; padding: 14px 16px; border-radius: var(--r-md, 12px); background: var(--surface-muted); border: 1px solid var(--border); }
+/* always in view: the chat opens scrolled to its end, and the empty-chat greeting is a full screen tall, so a card
+   that scrolls with the chat sat above the visible area. Sticky just below the top fade of .chat-scroll (theme.css). */
+.engine-status { position: sticky; top: 64px; z-index: 2; margin: 18px auto 8px; max-width: 560px; padding: 14px 16px; border-radius: var(--r-md, 12px); border: 1px solid var(--border);
+  /* opaque: messages scroll underneath */
+  background: linear-gradient(var(--surface-muted), var(--surface-muted)), var(--surface); }
+/* with the card above it, the greeting needs no full-screen height (else the chat scrolls past the card) */
+.engine-status ~ .topic-empty { min-height: 0; }
 .engine-status-head { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .engine-status[data-status="failed"] .engine-status-head .icon { color: var(--danger, #c0392b); }
 .engine-status p { margin: 6px 0 0 28px; color: var(--text-muted); font-size: 13px; }

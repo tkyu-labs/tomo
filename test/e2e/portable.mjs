@@ -45,6 +45,13 @@ try {
   await unlock(app, 'not the password')
   report.wrongRefused = await app.evaluate(`!!document.querySelector('[data-testid=unlock-wrong]') && !!document.querySelector('[data-testid=unlock]')`)
   await unlock(app, FIRST)
+  // while the engine starts, the chat says so where the student can see it (not scrolled out above the greeting)
+  report.startingCardVisible = await app.waitFor(`(() => {
+    const card = document.querySelector('[data-testid=engine-status]'), box = document.querySelector('.chat-scroll')
+    if (!card || !box) return false
+    const c = card.getBoundingClientRect(), b = box.getBoundingClientRect()
+    return c.height > 0 && c.top >= b.top && c.bottom <= b.bottom
+  })()`, 30000).catch(() => false)
   await app.waitFor(`window.tomo.getState().then((s) => s.engine.state === 'ready')`, 120000)
   report.unlocked = await app.evaluate(`!document.querySelector('[data-testid=unlock]') && !!document.querySelector('[data-testid=sidebar]')`)
   // change the password in Settings

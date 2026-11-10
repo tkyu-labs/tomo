@@ -129,6 +129,8 @@ export interface PackSummary {
   hatch: Hatch
   /** skill folder → title for the student (only for the installed pack) */
   skillTitles?: Record<string, I18n>
+  /** skill folder → one-paragraph summary (the pack overview) */
+  skillSummaries?: Record<string, I18n>
 }
 
 export type EngineState = 'stopped' | 'starting' | 'ready' | 'crashed'

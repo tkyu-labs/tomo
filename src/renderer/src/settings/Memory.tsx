@@ -4,6 +4,7 @@ import { pick } from '@shared/pack/types'
 import { unmask } from '@shared/privacy/masker'
 import { useCopy, useLocale } from '../i18n'
 import { Icon } from '../ui/Icon'
+import { RecordBlocks } from '../ui/RecordBlocks'
 
 /** How a placeholder shows in the memory editor: a fixed token, so a name is never changed (and unmasked) there. */
 function useTokens() {
@@ -250,21 +251,7 @@ function RecordsSection({ values, keepsRecords }: { values: Record<string, strin
             </div>
             {open === r.id && (
               <div className="record-body" lang="ja" data-testid="kept-record-body">
-                {r.blocks.map((b, i) =>
-                  b.type === 'fields' ? (
-                    <dl className="record-fields" key={i}>{b.items.map(([k, v], j) => <div key={j}><dt>{unmask(k, values)}</dt><dd>{unmask(v, values)}</dd></div>)}</dl>
-                  ) : b.type === 'table' ? (
-                    <div className="record-block" key={i}>
-                      {b.title && <h4>{unmask(b.title, values)}</h4>}
-                      <table className="record-table">
-                        <thead><tr>{b.columns.map((h, j) => <th key={j}>{unmask(h, values)}</th>)}</tr></thead>
-                        <tbody>{b.rows.map((row, j) => <tr key={j}>{row.map((v, k) => <td key={k}>{unmask(v, values)}</td>)}</tr>)}</tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <p className="record-text" key={i}>{unmask(b.text, values)}</p>
-                  ),
-                )}
+                <RecordBlocks blocks={r.blocks} values={values} />
               </div>
             )}
           </article>

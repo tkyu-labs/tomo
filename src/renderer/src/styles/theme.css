@@ -718,3 +718,29 @@ html[data-theme="dark"] .conversation-more:hover, html[data-theme="dark"] .conve
 .chat-menu .menu-separator { height: 1px; margin: 4px 6px; background: var(--border); }
 .chat-menu .menu-danger { color: var(--danger); }
 .chat-menu .menu-danger:hover, .chat-menu .menu-danger:focus-visible { color: #fff; background: var(--danger); }
+
+/* pack overview (prototype 2026-11-10): one block per skill with its example questions */
+.pack-overview-body { display: flex; flex-direction: column; gap: 14px; }
+.pack-overview-skill { padding: 14px 16px; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-card); }
+.pack-overview-skill h2 { margin: 0 0 4px; font-size: 15px; }
+.pack-overview-skill > p { margin: 0 0 10px; color: var(--text-muted); font-size: 13px; line-height: 1.6; }
+.pack-overview-skill .prompt-chips { margin: 0; }
+
+/* quick-topic page as a status page (prototype 2026-11-10): left header, kept-record card, "Ask Tomo" list */
+.topic-page-body { display: flex; flex-direction: column; gap: 22px; max-width: 760px; }
+.topic-record-card { overflow: hidden; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-card); }
+.topic-record-head { padding: 9px 11px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: var(--hairline) solid var(--border); }
+.topic-record-head strong { font-size: 14px; }
+.topic-record-body { padding: 10px 11px; display: flex; flex-direction: column; gap: 10px; overflow-x: auto; }
+.topic-card-foot { padding: 9px 11px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: var(--hairline) solid var(--border); color: var(--text-muted); font-size: 12px; }
+.topic-card-foot .secondary { min-height: 28px; padding: 3px 10px; font-size: 13px; font-weight: 500; flex: none; }
+.topic-card-empty { min-height: 168px; padding: 18px 16px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; }
+.topic-card-empty p { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.6; }
+.topic-ask h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.topic-ask-list { overflow: hidden; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-card); }
+.topic-ask-list button { width: 100%; padding: 11px 14px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 0; color: var(--text); background: transparent; font-size: 14px; text-align: left; }
+.topic-ask-list button + button { border-top: var(--hairline) solid var(--border); }
+.topic-ask-list button:hover { background: var(--surface-muted); }
+.topic-ask-list button > span { flex: 1; min-width: 0; }
+.topic-ask-list button .icon { color: var(--accent); }
+.topic-ask-list button .icon:last-child { color: var(--text-faint); }

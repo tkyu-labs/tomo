@@ -170,7 +170,7 @@ export class AppController {
       connections: connectionsOf(s).map((c) => ({ ...c, keyHint: hint(c.id) })),
       fallback: fallbackOf(s),
       gakuenAvailable: !!this.gakuenUrl(s),
-      pack: pack ? { id: pack.manifest.id, manifest: pack.manifest, hatch: pack.hatch, skillTitles: pack.skillTitles } : undefined,
+      pack: pack ? { id: pack.manifest.id, manifest: pack.manifest, hatch: pack.hatch, skillTitles: pack.skillTitles, skillSummaries: pack.skillSummaries } : undefined,
       engine: { state: this.hermes?.state ?? 'stopped', version: HERMES_VERSION, installed: this.engineInstalled(), progress: this.opts.engine?.last, error: this.engineError },
       answerMode: s.answerMode,
       packUpdate: { ...this.packUpdater.state, mode: s.packUpdateMode ?? 'auto' },

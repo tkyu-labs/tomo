@@ -108,7 +108,9 @@ export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmaske
   return { ...s, messages: msgs }
 }
 
-export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabel, onOpenModel, engine }: {
+export function Chat({ session, topicId, draft, pack, values, onSend, onStop, modelLabel, onOpenModel, engine }: {
+  /** a question from a pack page, put into the message box of this new chat */
+  draft?: string
   /** the engine's state: until it is ready the chat says what is happening instead of a dead input */
   engine: AppState['engine']
   session?: ChatSession
@@ -122,9 +124,10 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
 }) {
   const c = useCopy()
   const { locale } = useLocale()
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(draft ?? '')
   const scrollRef = useRef<HTMLDivElement>(null)
-  const topic = pack?.manifest.ui?.quick_topics?.find((q) => q.id === topicId)
+  // a chat opened from a pack page is a plain new chat (the topic only goes to the study log)
+  const topic = draft === undefined ? pack?.manifest.ui?.quick_topics?.find((q) => q.id === topicId) : undefined
   const busy = session?.busy ?? false
   const status = useEngineStatus(engine)
   const canAsk = status.kind === 'ready'

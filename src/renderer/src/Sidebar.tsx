@@ -4,7 +4,10 @@ import { pick } from '@shared/pack/types'
 import { useCopy, useLocale } from './i18n'
 import { Icon, isIconName } from './ui/Icon'
 
-export type View = { kind: 'chat'; sessionId?: string; topicId?: string } | { kind: 'settings' } | { kind: 'memory' }
+// chat: `draft` (+ `n`, so each one is a new chat) is a question from a pack page put into the message box;
+// `topicId` says which quick topic it came from (study log)
+export type View = { kind: 'chat'; sessionId?: string; topicId?: string; draft?: string; n?: number } | { kind: 'settings' } | { kind: 'memory' }
+  | { kind: 'overview' } | { kind: 'topic'; topicId: string }
 
 export interface ChatActions {
   rename(id: string, title: string): void
@@ -29,7 +32,9 @@ export function Sidebar({ view, onView, pack, sessions, titles, actions }: {
   const title = (s: SessionRow) => titles[s.id] || s.title || c('New chat', '新对话', '新しいチャット')
   const q = query.trim().toLowerCase()
   const visible = q ? sessions.filter((s) => title(s).toLowerCase().includes(q)) : sessions
-  const topics = pack?.manifest.ui?.quick_topics ?? []
+  // only topics with a status card (a kept record) get an entry; every question is in the pack overview
+  const topics = (pack?.manifest.ui?.quick_topics ?? []).filter((t) => t.record)
+  const hasOverview = !!(pack?.manifest.skills?.length)
   // a recent chat's menu (right-click or its "⋯"), inline rename, delete confirmation
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -40,7 +45,7 @@ export function Sidebar({ view, onView, pack, sessions, titles, actions }: {
     if (value.trim() && value.trim() !== title(s)) actions.rename(s.id, value.trim())
   }
   // stable: the sidebar re-renders with every chat event, the menu's listeners stay
-  const closeMenu = useCallback(() => setMenu(null), [])
+  const closeMenu = useCallback(() => setMenu(null), [setMenu])
   const menuRow = menu ? sessions.find((s) => s.id === menu.id) : undefined
 
   return (
@@ -68,14 +73,20 @@ export function Sidebar({ view, onView, pack, sessions, titles, actions }: {
           <span className="nav-item-label">{c('Settings', '设置', '設定')}</span>
         </button>
       </nav>
-      {topics.length > 0 && (
+      {(topics.length > 0 || hasOverview) && (
         <nav className="sidebar-group" aria-label="Quick topics" data-testid="quick-topics">
           <p className="nav-label sidebar-text">
             {c('Quick topics', '快捷主题', 'クイックトピック')}
             <span className="nav-label-origin" lang="ja">{pack!.manifest.school.short}</span>
           </p>
+          {hasOverview && (
+            <button className={`nav-item ${view.kind === 'overview' ? 'current' : ''}`} data-testid="nav-overview" onClick={() => onView({ kind: 'overview' })} title={c('What Tomo can do with this pack', '这个能力包能做什么', 'このパックでできること')}>
+              <Icon name="box" />
+              <span className="nav-item-label">{c('Pack overview', '能力包总览', 'パックの概要')}</span>
+            </button>
+          )}
           {topics.map((t) => (
-            <button key={t.id} className={`nav-item ${view.kind === 'chat' && view.topicId === t.id && !view.sessionId ? 'current' : ''}`} onClick={() => onView({ kind: 'chat', topicId: t.id })}>
+            <button key={t.id} className={`nav-item ${view.kind === 'topic' && view.topicId === t.id ? 'current' : ''}`} onClick={() => onView({ kind: 'topic', topicId: t.id })}>
               <Icon name={isIconName(t.icon) ? t.icon : 'chat'} />
               <span className="nav-item-label">{pick(t.label, locale)}</span>
             </button>

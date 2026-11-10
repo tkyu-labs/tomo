@@ -31,5 +31,13 @@ ui:
       description: { en: "Classes from the portal.", zh: "门户中的课程。", ja: "ポータルの授業。" }
       prompts:
         - { en: "What classes do I have today?", zh: "我今天有什么课？", ja: "今日の授業は？" }
+    - id: credits
+      icon: graduation
+      skill: campus-portal
+      record: portal.self-check
+      label: { en: "Credits", zh: "学分", ja: "単位" }
+      description: { en: "Your self-check from the portal.", zh: "门户中的自己判定。", ja: "ポータルの自己判定。" }
+      prompts:
+        - { en: "Which categories am I short of?", zh: "我还有哪些区分的学分不够？", ja: "足りない区分は？" }
   quick_ask_suggestions:
     - { skill: campus-portal, text: { en: "What classes do I have today?", zh: "我今天有什么课？", ja: "今日の授業は？" } }

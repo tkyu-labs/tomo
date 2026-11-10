@@ -37,7 +37,9 @@ export interface PackManifest {
   sources: { official: string[]; refresh?: Record<string, string> }
   skills?: string[]
   ui?: {
-    quick_topics?: { id: string; icon: string; skill: string; label: I18n; description: I18n; prompts: I18n[] }[]
+    // `record`: a kept-record kind whose latest copy is the topic page's status card (topics with one get a sidebar
+    // entry; the others are in the pack overview). `prompts[].skill`: the skill that answers it, if not the topic's.
+    quick_topics?: { id: string; icon: string; skill: string; record?: string; label: I18n; description: I18n; prompts: (I18n & { skill?: string })[] }[]
     quick_ask_suggestions?: { skill: string; text: I18n }[]
   }
 }

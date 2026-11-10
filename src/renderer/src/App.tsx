@@ -12,6 +12,7 @@ import { EngineSetupScreen } from './setup/EngineSetup'
 import { UnlockScreen } from './setup/Portable'
 import { Setup } from './setup/Setup'
 import { Sidebar, type ChatActions, type View } from './Sidebar'
+import { PackOverview, TopicPage } from './PackPages'
 import { Banner, bannerKey, type BannerNotice } from './ui/Banner'
 import { ScaleRoot } from './ui/scale'
 
@@ -157,6 +158,10 @@ export function App() {
     },
   }
 
+  // a question from a pack page: a new chat with it in the message box (the student sends it, maybe changed)
+  const asked = useRef(0)
+  const ask = (text: string, topicId?: string) => setView({ kind: 'chat', draft: text, topicId, n: ++asked.current })
+
   const titles = useMemo(() => Object.fromEntries(Object.values(sessions).filter((s) => s.title).map((s) => [s.id, s.title])), [sessions])
 
   // one banner at a time: a ready app update first, then a pack update waiting for review, then pack news
@@ -197,11 +202,16 @@ export function App() {
             {notice && bannerKey(notice) !== dismissed && <Banner notice={notice} onAction={onBanner} onDismiss={() => setDismissed(bannerKey(notice))} />}
             {view.kind === 'settings' ? (
               <Settings state={state} refresh={refresh} onPrefs={(p) => void setPrefs(p)} packReview={packReview} onPackReview={setPackReview} />
+            ) : view.kind === 'overview' ? (
+              <PackOverview pack={state.pack} onAsk={ask} />
+            ) : view.kind === 'topic' ? (
+              <TopicPage key={view.topicId} pack={state.pack} topicId={view.topicId} values={values} onAsk={ask} />
             ) : view.kind === 'memory' ? (
               <Memory values={values} keepsRecords={!!state.pack?.manifest.permissions.records?.length} onIdentityChange={() => void window.tomo.displayValues().then(setValues)} />
             ) : (
               <Chat
-                key={view.sessionId ?? `new-${view.topicId ?? ''}`}
+                key={view.sessionId ?? `new-${view.topicId ?? ''}-${view.n ?? 0}`}
+                draft={view.draft}
                 session={current}
                 topicId={view.topicId}
                 pack={state.pack}

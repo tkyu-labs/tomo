@@ -11,22 +11,28 @@ export interface LoadedPack {
   skillsDir: string
   /** Each skill's title for the student (SKILL.md metadata.tomo.title), by folder name. */
   skillTitles: Record<string, I18n>
+  skillSummaries?: Record<string, I18n>
 }
 
 /** Skill titles from the SKILL.md front matter; a skill without one is simply left out. */
 export function readSkillTitles(skillsDir: string): Record<string, I18n> {
-  const titles: Record<string, I18n> = {}
-  if (!existsSync(skillsDir)) return titles
+  return Object.fromEntries(Object.entries(readSkillMeta(skillsDir)).map(([k, v]) => [k, v.title]))
+}
+
+/** Each skill's title and summary for the student (SKILL.md → metadata.tomo), for the pack overview. */
+export function readSkillMeta(skillsDir: string): Record<string, { title: I18n; summary?: I18n }> {
+  const meta: Record<string, { title: I18n; summary?: I18n }> = {}
+  if (!existsSync(skillsDir)) return meta
   for (const name of readdirSync(skillsDir)) {
     const file = join(skillsDir, name, 'SKILL.md')
     if (!existsSync(file)) continue
     const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, 'utf8'))?.[1]
     try {
-      const title = (parse(front ?? '') as { metadata?: { tomo?: { title?: I18n } } } | null)?.metadata?.tomo?.title
-      if (title?.en) titles[name] = title
+      const tomo = (parse(front ?? '') as { metadata?: { tomo?: { title?: I18n; summary?: I18n } } } | null)?.metadata?.tomo
+      if (tomo?.title?.en) meta[name] = { title: tomo.title, ...(tomo.summary?.en ? { summary: tomo.summary } : {}) }
     } catch { /* a broken front matter only loses the title */ }
   }
-  return titles
+  return meta
 }
 
 export function loadPack(dir: string): LoadedPack {
@@ -34,7 +40,9 @@ export function loadPack(dir: string): LoadedPack {
   const hatch = parse(readFileSync(join(dir, 'hatch.yaml'), 'utf8')) as Hatch
   const soul = readFileSync(join(dir, 'soul.md'), 'utf8')
   if (!manifest?.id || manifest.schema !== 1) throw new Error(`not a Tomo pack (schema 1): ${dir}`)
-  return { dir, manifest, hatch, soul, skillsDir: join(dir, 'skills'), skillTitles: readSkillTitles(join(dir, 'skills')) }
+  const meta = readSkillMeta(join(dir, 'skills'))
+  return { dir, manifest, hatch, soul, skillsDir: join(dir, 'skills'), skillTitles: Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, v.title])),
+    skillSummaries: Object.fromEntries(Object.entries(meta).flatMap(([k, v]) => (v.summary ? [[k, v.summary]] : []))) }
 }
 
 /**

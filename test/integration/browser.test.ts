@@ -48,7 +48,7 @@ async function start() {
     base: { ...process.env, HOME: join(dir, 'home') }, hermesHome: join(dir, 'hermes'), runtimeDir: devTools,
     cacheDir: join(repoRoot, '.dev', 'cache'), keys: { TOMO_CUSTOM_API_KEY: 'stub' },
     // localhost (= portal.altBase) plays the school's personal-data site
-    privatePayload: JSON.stringify({ identifiers, fill: { tools: ['browser_type'], origins: ['127.0.0.1'] }, personal: { origins: ['localhost'], consent: 'ask' } }),
+    privatePayload: JSON.stringify({ identifiers, fill: { tools: ['browser_type'], origins: ['127.0.0.1'] }, personal: { origins: ['localhost'], consent: 'ask', images: { localhost: ['/pluginfile.php/*/question/*'] } } }),
     browser: { executablePath: chrome!.path, profileDir: join(dir, 'browser-profile') },
     pathPrefix: [agentBrowserDir(devTools)], // Hermes finds Tomo's agent-browser on PATH
   })
@@ -145,6 +145,20 @@ describe.skipIf(!ready)('browser (Chrome, headed, Tomo profile)', () => {
     expect(approvals.length).toBe(before + 1)
     expect(results.join('\n')).toContain('情報リテラシー')
   }, 300_000)
+
+  it('tomo_page_image: a question figure becomes a private file for vision; a profile picture is refused', async () => {
+    const results = await run([
+      { tool: 'browser_navigate', args: { url: `${portal.altBase}/quiz` } },
+      { tool: 'tomo_page_image', args: { src: '/pluginfile.php/9/question/questiontext/No7-4.png' } },
+      { tool: 'tomo_page_image', args: { src: '/pluginfile.php/5/user/icon/f1.png' } },
+    ])
+    const out = results.join('\n')
+    const path = /"path": "([^"]+)"/.exec(out)?.[1]
+    expect(path && readFileSync(path).subarray(0, 4).toString('hex')).toBe('89504e47')
+    expect(out).toContain('vision_analyze')
+    expect(out).toContain('not question or course material')
+    expect(lastEvents.some((e) => e.kind === 'tool.complete' && e.personalSite === 'localhost')).toBe(true)
+  }, 240_000)
 
   it('tomo_browser_close closes this chat\u2019s browser window (all its tabs); sign-ins stay in the profile', async () => {
     const chromeOnProfile = () => process.platform === 'win32' ? null

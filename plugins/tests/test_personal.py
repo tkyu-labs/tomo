@@ -185,3 +185,55 @@ def test_navigate_fills_placeholders_only_where_filling_is_allowed():
     # a URL without placeholders passes unchanged
     run("browser_navigate", {"url": OTHER}, nav, None)
     assert seen == [OTHER]
+
+
+MOODLE = "https://moodle2026.example-u.ac.jp/mod/quiz/attempt.php?attempt=1&page=3"
+PNG = "data:image/png;base64," + __import__("base64").b64encode(b"\x89PNG fake").decode()
+
+
+class ImageCtx:
+    def __init__(self, url):
+        self.url, self.fetched = url, []
+
+    def dispatch_tool(self, name, args, **_):
+        expr = args["expression"]
+        if expr == "location.href":
+            return json.dumps({"success": True, "result": self.url})
+        if expr == tp.PASSWORD_CHECK:
+            return json.dumps({"success": True, "result": "0"})
+        self.fetched.append(expr)
+        return json.dumps({"success": True, "result": json.dumps({"status": 200, "type": "image/png", "size": 9, "data": PNG})})
+
+
+def image_tool(consent="granted", url=MOODLE, tmp=None):
+    p = payload(consent)
+    p["personal"] = {"origins": ["moodle{year}.example-u.ac.jp"], "consent": consent,
+                     "images": {"moodle{year}.example-u.ac.jp": ["/pluginfile.php/*/question/*", "/pluginfile.php/*/mod_resource/*"]}}
+    ctx = ImageCtx(url)
+    return tp.build(tp.Policy(p), ctx, lambda tool, msg: (True, ""))["page_image"], ctx
+
+
+def test_year_sites():
+    assert tp.host_matches("moodle2026.example-u.ac.jp", "moodle{year}.example-u.ac.jp")
+    assert not tp.host_matches("moodle26.example-u.ac.jp", "moodle{year}.example-u.ac.jp")
+    assert not tp.host_matches("xmoodle2026.example-u.ac.jp", "moodle{year}.example-u.ac.jp")
+    assert tp.Policy({"personal": {"origins": ["moodle{year}.example-u.ac.jp"]}}).personal(MOODLE)
+
+
+def test_page_image_only_content_images(tmp_path, monkeypatch):
+    monkeypatch.setenv("TOMO_DOWNLOADS", str(tmp_path))
+    run, ctx = image_tool()
+    out = json.loads(run({"src": "/pluginfile.php/9/question/questiontext/1/2/3/No7-4.png"}, task_id="t"))
+    path = out["result"]["path"]
+    assert open(path, "rb").read() == b"\x89PNG fake" and path.endswith(".png") and "vision_analyze" in out["next"]
+    assert (os.stat(path).st_mode & 0o777) == 0o600
+    assert out["tomo_privacy"].endswith("moodle2026.example-u.ac.jp")
+    # a profile picture, another site, or no consent: refused, nothing fetched
+    ctx.fetched.clear()
+    assert "not question or course material" in json.loads(run({"src": "/pluginfile.php/5/user/icon/boost/f1"}, task_id="t"))["error"]
+    assert "not question or course material" in json.loads(run({"src": "https://evil.example.com/pluginfile.php/9/question/x.png"}, task_id="t"))["error"]
+    assert ctx.fetched == []
+    refused, ctx2 = image_tool(consent="refused")
+    assert "may not read" in json.loads(refused({"src": "/pluginfile.php/9/question/a.png"}, task_id="t"))["error"] and ctx2.fetched == []
+    elsewhere, _ = image_tool(url="https://www.example-u.ac.jp/news")
+    assert "personal-data sites" in json.loads(elsewhere({"src": "/a.png"}, task_id="t"))["error"]

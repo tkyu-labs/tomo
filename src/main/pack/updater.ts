@@ -24,6 +24,7 @@ export function addedAccess(oldM: PackManifest, newM: PackManifest): string[] {
     ...added('website', o.network, n.network),
     ...added('sign-in site', o.browser_origins, n.browser_origins),
     ...added('personal-data site', o.personal_origins, n.personal_origins),
+    ...added('images it may look at', Object.entries(o.content_images ?? {}).flatMap(([s, ps]) => ps.map((p) => s + p)), Object.entries(n.content_images ?? {}).flatMap(([s, ps]) => ps.map((p) => s + p))),
     ...added('personal data', o.personal_data, n.personal_data),
     ...added('kept record', (o.records ?? []).map((r) => `${r.id} (${r.origin})`), (n.records ?? []).map((r) => `${r.id} (${r.origin})`)),
     ...(n.computer_use && !o.computer_use ? ['computer use'] : []),

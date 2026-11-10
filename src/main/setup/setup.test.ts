@@ -65,9 +65,9 @@ describe('profile', () => {
     expect(JSON.parse(privatePayload(res.identifiers, pack)).fill).toEqual({ tools: ['browser_type'], origins: ['portal.example-u.ac.jp'] })
     // personal-data site from the pack, decided once: Hatch answer, else asked the first time; a later decision wins
     const personal = (answers: Record<string, string>, decided?: 'granted' | 'refused') => JSON.parse(privatePayload(res.identifiers, pack, answers, decided)).personal
-    expect(personal({ grades_consent: 'watch' })).toEqual({ origins: ['portal.example-u.ac.jp'], consent: 'granted' })
-    expect(personal({ grades_consent: 'never' })).toEqual({ origins: ['portal.example-u.ac.jp'], consent: 'refused' })
-    expect(personal({})).toEqual({ origins: ['portal.example-u.ac.jp'], consent: 'ask' })
+    expect(personal({ grades_consent: 'watch' })).toEqual({ origins: ['portal.example-u.ac.jp'], consent: 'granted', images: {} })
+    expect(personal({ grades_consent: 'never' })).toEqual({ origins: ['portal.example-u.ac.jp'], consent: 'refused', images: {} })
+    expect(personal({})).toEqual({ origins: ['portal.example-u.ac.jp'], consent: 'ask', images: {} })
     expect(personal({ grades_consent: 'never' }, 'granted').consent).toBe('granted')
   })
 

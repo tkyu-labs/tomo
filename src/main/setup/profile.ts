@@ -82,7 +82,7 @@ export function privatePayload(identifiers: IdentifierEntry[], pack?: LoadedPack
     identifiers,
     fill: { tools: ['browser_type'], origins: perm?.browser_origins ?? [] },
     // read by tomo-privacy: personal-data sites and the student's one-time decision about reading them
-    personal: { origins: perm?.personal_origins ?? [], consent: personalConsent(pack, answers, decided) },
+    personal: { origins: perm?.personal_origins ?? [], consent: personalConsent(pack, answers, decided), images: perm?.content_images ?? {} },
     // kept records (src/main/records): what the pack may keep, and the encrypted copy with this start's key
     ...(records ? { records: { ...records, kinds: (perm?.records ?? []).map((k) => ({ id: k.id, origin: k.origin })) } } : {}),
   })

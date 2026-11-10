@@ -24,12 +24,15 @@ portal). Reading it is gated here too, so it never depends on the model asking f
 
 from __future__ import annotations
 
+import base64
+import fnmatch
+import hashlib
 import json
 import re
 import logging
 import os
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 try:  # loaded as a Hermes plugin package
     from .masking import Masker, load_payload
@@ -129,6 +132,24 @@ RECORDS_LIST_SCHEMA = {
     "parameters": {"type": "object", "properties": {}},
 }
 
+PAGE_IMAGE_SCHEMA = {
+    "name": "tomo_page_image",
+    "description": "On a site with the student's personal data (e.g. the school's Moodle), get one image of a question or of "
+                   "course material (a figure, a table drawn as an image) as a local file, then look at it with "
+                   "vision_analyze(image_url=<path>). Only images the school pack lists as content (never photos of "
+                   "people or page screenshots); the page must be open in the browser.",
+    "parameters": {"type": "object", "properties": {
+        "src": {"type": "string", "description": "The image's address as on the page (its src)."}},
+        "required": ["src"]},
+}
+# One image at most this large (a question figure or slide image; anything bigger is not what this is for).
+IMAGE_MAX_BYTES = 4 * 1024 * 1024
+IMAGE_FETCH = """(async () => { const r = await fetch(%s, { credentials: 'same-origin' });
+  const type = r.headers.get('content-type') || ''; if (!r.ok || !type.startsWith('image/')) return JSON.stringify({ status: r.status, type });
+  const b = await r.blob(); if (b.size > %d) return JSON.stringify({ status: r.status, type, size: b.size });
+  const data = await new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.readAsDataURL(b) });
+  return JSON.stringify({ status: r.status, type, size: b.size, data }) })()"""
+
 
 class Records:
     """The plugin's view of the kept records: the encrypted copy Tomo writes (AES-256-GCM, key from TOMO_PRIVATE)."""
@@ -205,11 +226,20 @@ class Policy:
         consent = personal.get("consent") or ("refused" if personal.get("refused") else "ask")
         self.personal_consent: str = consent if consent in ("granted", "refused", "ask") else "ask"
         self.records = Records(payload.get("records"))
+        # content images per personal site: path patterns (fnmatch) of images that belong to questions / material
+        self.content_images: dict[str, list[str]] = {str(k).lower(): [str(p) for p in v or []]
+                                                     for k, v in (personal.get("images") or {}).items()}
+
+    def content_image(self, url: str) -> bool:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        return any(host_matches(host, site) and any(fnmatch.fnmatchcase(parts.path, p) for p in pats)
+                   for site, pats in self.content_images.items())
 
     @staticmethod
     def _host_in(url: str | None, origins: list[str]) -> bool:
         host = (urlsplit(url or "").hostname or "").lower()
-        return bool(host) and any(host == o or host.endswith("." + o) for o in origins)
+        return bool(host) and any(host_matches(host, o) for o in origins)
 
     def origin_allowed(self, url: str | None) -> bool:
         if "*" in self.fill_origins:
@@ -218,6 +248,16 @@ class Policy:
 
     def personal(self, url: str | None) -> bool:
         return self._host_in(url, self.personal_origins)
+
+
+def host_matches(host: str, origin: str) -> bool:
+    """The site itself or a subdomain; `{year}` in a site stands for four digits (moodle{year}.example-u.ac.jp: one
+    site per academic year). Twin of hostMatches in src/shared/pack/types.ts."""
+    host, origin = host.lower(), origin.lower()
+    if "{year}" not in origin:
+        return host == origin or host.endswith("." + origin)
+    pattern = r"\d{4}".join(re.escape(part) for part in origin.split("{year}"))
+    return re.search(r"(^|\.)" + pattern + "$", host) is not None
 
 
 def _current_url(ctx: Any, task_id: str | None) -> str | None:
@@ -445,6 +485,50 @@ def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
         return masker.mask(json.dumps({"result": rec, "tomo_privacy": f"{KEPT_MARK}{r.get('id')}",
                                        "note": "Kept record: name its period and read date in the answer."}, ensure_ascii=False))
 
+    def page_image(args: Any = None, task_id: str | None = None, **_: Any) -> str:
+        """A question / material image on a personal site, fetched with the page's own session and stored privately for
+        vision_analyze. Page screenshots stay refused there (they show the student's name)."""
+        a = args if isinstance(args, dict) else {}
+        page = page_url(task_id)
+        if not policy.personal(page):
+            return json.dumps({"error": f"{MARK} Only for images on the school's personal-data sites; elsewhere use vision_analyze with the image's URL."})
+        src = urljoin(page or "", str(a.get("src") or "").strip())
+        if (urlsplit(src).hostname or "").lower() != (urlsplit(page or "").hostname or "").lower() or not policy.content_image(src):
+            return json.dumps({"error": f"{MARK} This image is not question or course material the school pack lists (only those may be looked at; never photos of people or screenshots)."})
+        host = urlsplit(page or "").hostname or ""
+        if policy.personal_consent == "ask":
+            approved, _why = ask("tomo_page_image", f"{MARK} " + json.dumps({"kind": "consent", "site": host}, ensure_ascii=False))
+            policy.personal_consent = "granted" if approved else "refused"
+        if policy.personal_consent == "refused":
+            return json.dumps({"error": refused_note})
+        try:
+            raw = ctx.dispatch_tool("browser_console", {"expression": IMAGE_FETCH % (json.dumps(src), IMAGE_MAX_BYTES)}, task_id=task_id)
+            data = json.loads(raw) if isinstance(raw, str) else raw
+            value = data.get("result") if isinstance(data, dict) else None
+            # agent-browser hands back the expression's value either as the JSON text it returned or already parsed
+            if isinstance(value, dict) and "value" in value and "data" not in value:
+                value = value.get("value")
+            got = json.loads(value) if isinstance(value, str) else value if isinstance(value, dict) else {}
+            if not got.get("data"):
+                logger.info("tomo-privacy: image fetch answered %s", str(raw)[:300])
+        except Exception:  # pragma: no cover - depends on a live browser
+            logger.debug("tomo-privacy: image fetch failed", exc_info=True)
+            got = {}
+        if not got.get("data"):
+            return json.dumps({"error": f"{MARK} The image could not be read (status {got.get('status')}, type {got.get('type') or '?'}, size {got.get('size') or '?'})."})
+        head, _, b64 = str(got["data"]).partition(",")
+        ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}.get(head[5:].split(";")[0], ".img")
+        body = base64.b64decode(b64)
+        folder = os.path.join(os.environ.get("TOMO_DOWNLOADS") or os.path.join(os.environ.get("HERMES_HOME", "."), "cache"), "page-images")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, hashlib.sha256(body).hexdigest()[:16] + ext)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(body)
+        return json.dumps({"result": {"path": path, "bytes": len(body)},
+                           "next": "Look at it with vision_analyze(image_url=<path>, question=...).",
+                           "tomo_privacy": f"{PERSONAL_MARK}{host}"})
+
     def records_list(args: Any = None, **_: Any) -> str:
         kept = [{k: r.get(k) for k in ("kind", "period", "read_at", "expires_at")} for r in policy.records.load()] \
             if policy.personal_consent == "granted" else []
@@ -455,6 +539,7 @@ def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
         "records_get": records_get,
         "records_list": records_list,
         "private_add": private_add,
+        "page_image": page_image,
         "tool_execution": tool_execution,
         "transform_tool_result": transform_tool_result,
         "transform_terminal_output": transform_terminal_output,
@@ -472,6 +557,8 @@ def register(ctx: Any) -> None:
     ctx.register_middleware("tool_execution", cb["tool_execution"])
     ctx.register_middleware("llm_request", cb["llm_request"])
     ctx.register_tool("tomo_private_add", "tomo", PRIVATE_ADD_SCHEMA, cb["private_add"], description=PRIVATE_ADD_SCHEMA["description"], emoji="🔒")
+    if policy.content_images:
+        ctx.register_tool(PAGE_IMAGE_SCHEMA["name"], "tomo", PAGE_IMAGE_SCHEMA, cb["page_image"], description=PAGE_IMAGE_SCHEMA["description"], emoji="🖼")
     if policy.records.enabled and policy.records.kinds:
         for schema, fn in ((RECORDS_PUT_SCHEMA, cb["records_put"]), (RECORDS_GET_SCHEMA, cb["records_get"]), (RECORDS_LIST_SCHEMA, cb["records_list"])):
             ctx.register_tool(schema["name"], "tomo", schema, fn, description=schema["description"], emoji="🗄")

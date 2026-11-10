@@ -29,6 +29,9 @@ export interface PackManifest {
     /** Pages of a personal-data site that the pack's skills may ask Tomo to keep (encrypted, shown in Memory, deleted
      * when they expire): `id` names the kind, `origin` is one of personal_origins. Older Tomo ignores it. */
     records?: PackRecordKind[]
+    // Images that may be looked at on a personal_origins site, by path pattern ("*" = anything), e.g. a quiz's
+    // figures: { "moodle{year}.example-u.ac.jp": ["/pluginfile.php/<any>/question/<any>"] }. Page screenshots never.
+    content_images?: Record<string, string[]>
     computer_use: boolean
   }
   sources: { official: string[]; refresh?: Record<string, string> }
@@ -88,11 +91,22 @@ export type IdentifierAnswer = Partial<Record<'name' | 'furigana', string>>
 export type Answer = string | number | MultiAnswer | IdentifierAnswer
 export type Answers = Record<string, Answer | undefined>
 
+/**
+ * Whether a host is a pack's site: the site itself or a subdomain of it. A site may stand for one site per year,
+ * `moodle{year}.example-u.ac.jp` (a school that opens a new one every April): `{year}` matches four digits.
+ * Twin of `_host_in` in plugins/tomo-privacy.
+ */
+export function hostMatches(host: string, origin: string): boolean {
+  const h = host.toLowerCase(), o = origin.toLowerCase()
+  if (!o.includes('{year}')) return h === o || h.endsWith('.' + o)
+  const re = new RegExp(`(^|\\.)${o.split('{year}').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\d{4}')}$`)
+  return re.test(h)
+}
+
 /** The name to show for a personal-data site (its pack name, else the host). */
 export function personalSiteName(manifest: PackManifest | undefined, host: string): string {
   const names = manifest?.permissions.personal_names ?? {}
-  const h = host.toLowerCase()
-  const key = Object.keys(names).find((o) => h === o.toLowerCase() || h.endsWith('.' + o.toLowerCase()))
+  const key = Object.keys(names).find((o) => hostMatches(host, o))
   return key ? names[key]! : host
 }
 

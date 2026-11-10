@@ -8,7 +8,7 @@
 import { createCipheriv, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { PackManifest } from '@shared/pack/types'
+import { hostMatches, type PackManifest } from '@shared/pack/types'
 import { RECORD_MAX_BYTES, RECORDS_MAX, type KeptRecord } from '@shared/records'
 
 export interface PutInput {
@@ -23,7 +23,7 @@ export interface PutInput {
 const hostOf = (url: string): string => {
   try { return new URL(url).hostname.toLowerCase() } catch { return '' }
 }
-const onSite = (host: string, origin: string): boolean => host === origin || host.endsWith('.' + origin)
+const onSite = (host: string, origin: string): boolean => hostMatches(host, origin)
 
 /** A keep request checked against the pack: a declared kind, read on that kind's site, a valid future expiry. */
 export function checkPut(input: unknown, manifest: PackManifest | undefined, consent: string, now = new Date()): { record: KeptRecord } | { error: string } {

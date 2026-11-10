@@ -24,6 +24,9 @@ export async function startPortal() {
     if (url.pathname === '/login') return html(LOGIN)
     if (url.pathname === '/grades') return html(signedIn ? GRADES : LOGIN)
     if (url.pathname === '/form') return html(page('Form', `<label>学籍番号 <input id="sid" oninput="fetch('/echo?v='+encodeURIComponent(this.value))"></label>`))
+    // a quiz page with a figure (question material) and a profile picture next to it
+    if (url.pathname === '/quiz') return html(page('Quiz', `<img class="userpicture" src="/pluginfile.php/5/user/icon/f1.png"><div class="qtext">表を見て答えよ <img src="/pluginfile.php/9/question/questiontext/No7-4.png"></div>`))
+    if (url.pathname.startsWith('/pluginfile.php/')) { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')) }
     if (url.pathname === '/echo') { echoes.push(url.searchParams.get('v')); res.writeHead(204); return res.end() }
     if (url.pathname === '/set') { res.writeHead(200, { 'set-cookie': 'tomo_test=kept; Max-Age=86400; Path=/', 'content-type': 'text/html' }); return res.end(page('set', 'cookie set')) }
     if (url.pathname === '/check') return html(page('check', `<p id="c">cookie:${(req.headers.cookie ?? '').includes('tomo_test=kept') ? 'kept' : 'missing'}</p>`))

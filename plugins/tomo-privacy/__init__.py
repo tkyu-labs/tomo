@@ -25,10 +25,11 @@ portal). Reading it is gated here too, so it never depends on the model asking f
 from __future__ import annotations
 
 import json
+import re
 import logging
 import os
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 try:  # loaded as a Hermes plugin package
     from .masking import Masker, load_payload
@@ -48,6 +49,8 @@ BLOCKED_PREFIXES = ("browser_vault_",)
 SNAPSHOT_TOOLS = {"browser_navigate", "browser_snapshot"}
 READ_TOOLS = {"browser_console", "browser_get_images"}
 OPAQUE_TOOLS = {"browser_vision", "browser_cdp"}
+# Placeholders in a URL the agent opens (e.g. a mail draft's body in a compose link), plain or percent-encoded.
+URL_PLACEHOLDER_RE = re.compile(r"(?:\{\{|%7[Bb]%7[Bb])([A-Z][A-Z0-9_]*)(?:\}\}|%7[Dd]%7[Dd])")
 # Snapshot lines kept on personal sites, by role: headings and table headers (labels, not values) and the controls
 # the model needs. Every other line (cells, text, paragraphs) is dropped, even when it has a ref.
 _CONTROL_ROLES = ("heading", "columnheader", "rowheader", "button", "link", "textbox", "searchbox", "combobox",
@@ -323,6 +326,22 @@ def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
             return json.dumps(data, ensure_ascii=False)
         return result
 
+    def navigate_fill(args: Any) -> Any:
+        """browser_navigate to a URL with placeholders (a compose link with the student's name): filled in, URL-encoded,
+        only when the target page is one the pack allows filling on. Returns the args, or an error string."""
+        url = args.get("url") if isinstance(args, dict) else None
+        if not isinstance(url, str):
+            return args
+        names = {m.group(1) for m in URL_PLACEHOLDER_RE.finditer(url) if masker.value_of(m.group(1))}
+        if not names:
+            return args
+        if not policy.origin_allowed(url):
+            what = ", ".join(policy.labels.get(n, n) for n in sorted(names))
+            where = urlsplit(url).hostname or "an unknown page"
+            return json.dumps({"error": f"{MARK} {what} may only be filled in on the school's own pages; {where} is not one of them."})
+        filled = URL_PLACEHOLDER_RE.sub(lambda m: quote(masker.value_of(m.group(1)) or "", safe="") if masker.value_of(m.group(1)) else m.group(0), url)
+        return {**args, "url": filled}
+
     def tool_execution(tool_name: str = "", args: Any = None, next_call=None, task_id: str | None = None, **_: Any):
         # Runs around the whole tool call, before Hermes' pre_tool_call hooks and before tool.start is emitted with
         # the effective args — so the decision and the substitution both happen here (model_tools.py:839-844).
@@ -330,6 +349,10 @@ def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
             return json.dumps({"error": f"{MARK} {tool_name} is not available in Tomo. Ask the student to do this step themselves."})
         if tool_name in READ_TOOLS and ctx is not None and _password_filled(ctx, task_id):
             return json.dumps({"error": PASSWORD_NOTE})
+        if tool_name == "browser_navigate":
+            args = navigate_fill(args or {})
+            if isinstance(args, str):
+                return args
         if policy.personal_origins:
             if tool_name in OPAQUE_TOOLS and policy.personal(page_url(task_id)):
                 return json.dumps({"error": f"{MARK} {tool_name} is not available on this site (the student's personal "

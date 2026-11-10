@@ -164,3 +164,24 @@ def test_private_add_asks_with_the_label_only_and_reports_the_answer():
         req = json.loads(asked[0][len(tp.MARK):])
         assert req == {"kind": "private-add", "label": "residence card number", "why": "It was on the page."}
         assert word in out
+
+
+def test_navigate_fills_placeholders_only_where_filling_is_allowed():
+    # a compose link with the student's name: filled (URL-encoded) on an allowed site, the result masked again
+    run, _ = gate()
+    seen = []
+
+    def nav(args):
+        seen.append(args["url"])
+        return json.dumps({"success": True, "url": args["url"], "snapshot": '- textbox "本文" [ref=e3]'})
+
+    out = run("browser_navigate", {"url": "https://portal.example-u.ac.jp/compose?body=%7B%7BFULL_NAME%7D%7D%20{{FULL_NAME}}"}, nav, None)
+    assert seen == ["https://portal.example-u.ac.jp/compose?body=Lin%20Mei%20Lin%20Mei"]
+    assert "Lin Mei" not in out
+    # anywhere else: refused, nothing opened
+    seen.clear()
+    out = run("browser_navigate", {"url": "https://evil.example.com/?n={{FULL_NAME}}"}, nav, None)
+    assert seen == [] and "may only be filled in" in json.loads(out)["error"]
+    # a URL without placeholders passes unchanged
+    run("browser_navigate", {"url": OTHER}, nav, None)
+    assert seen == [OTHER]

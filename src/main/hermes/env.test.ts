@@ -36,6 +36,11 @@ describe('buildHermesEnv', () => {
     expect(env.AGENT_BROWSER_PROFILE).toBe('/p')
   })
 
+  it('gives pack scripts the engine\'s Python', () => {
+    expect(buildHermesEnv({ base: {}, hermesHome: '/h', cacheDir: '/c', python: '/e/venv/bin/python' }).TOMO_PYTHON).toBe('/e/venv/bin/python')
+    expect(buildHermesEnv({ base: {}, hermesHome: '/h', cacheDir: '/c' }).TOMO_PYTHON).toBeUndefined()
+  })
+
   it('rejects odd variable names', () => {
     expect(() => buildHermesEnv({ base, hermesHome: '/h', cacheDir: '/c', keys: { 'bad name': 'x' } })).toThrow()
   })

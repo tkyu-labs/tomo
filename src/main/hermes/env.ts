@@ -28,6 +28,8 @@ export interface HermesEnvInput {
   pathPrefix?: string[]
   /** Folders pack skills use from the terminal: downloads (Tomo's scratch folder) and documents the student kept. */
   folders?: { downloads?: string; documents?: string }
+  /** The engine's own Python: pack skills run their bundled scripts with it (`TOMO_PYTHON`; students rarely have one). */
+  python?: string
 }
 
 /** The complete environment for the gateway process. */
@@ -72,6 +74,7 @@ export function buildHermesEnv(input: HermesEnvInput): Record<string, string> {
   try { mkdirSync(work, { recursive: true }) } catch { /* Hermes then falls back to its launch folder */ }
   env.TERMINAL_CWD = work
   if (input.folders?.documents) env.TOMO_DOCUMENTS = input.folders.documents
+  if (input.python) env.TOMO_PYTHON = input.python
   if (input.privatePayload !== undefined) env.TOMO_PRIVATE = input.privatePayload
   return env
 }

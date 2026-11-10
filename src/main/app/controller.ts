@@ -607,6 +607,7 @@ export class AppController {
       browser: { executablePath: browsers[0]?.path, profileDir: this.opts.paths.browserProfile },
       pathPrefix: [agentBrowserDir(this.runtimeDir())],
       folders: { downloads: join(this.opts.paths.data, 'downloads'), documents: this.opts.documentsDir ?? join(this.opts.paths.data, 'documents') },
+      python: this.runtime().python,
     })
     if (this.hermes && restart) await this.hermes.stopAndWait()
     if (!this.hermes || restart) {

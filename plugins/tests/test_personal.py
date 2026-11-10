@@ -226,7 +226,8 @@ def test_page_image_only_content_images(tmp_path, monkeypatch):
     out = json.loads(run({"src": "/pluginfile.php/9/question/questiontext/1/2/3/No7-4.png"}, task_id="t"))
     path = out["result"]["path"]
     assert open(path, "rb").read() == b"\x89PNG fake" and path.endswith(".png") and "vision_analyze" in out["next"]
-    assert (os.stat(path).st_mode & 0o777) == 0o600
+    if os.name != "nt":  # Windows has no Unix modes; the file sits in the student's own profile there
+        assert (os.stat(path).st_mode & 0o777) == 0o600
     assert out["tomo_privacy"].endswith("moodle2026.example-u.ac.jp")
     # a profile picture, another site, or no consent: refused, nothing fetched
     ctx.fetched.clear()

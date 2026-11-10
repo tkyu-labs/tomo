@@ -37,7 +37,14 @@ try {
   await sleep(500)
   const b = await bounds(app)
   report.restored = b
-  report.restoredOk = near(b.x, 120) && near(b.y, 140) && near(b.width, 800) && near(b.height, 520)
+  // the saved spot comes back when it is on a screen; a screen whose work area does not start at 0,0 (the saved spot
+  // is off it) gets the window moved onto it with the saved size
+  const area = await app.evaluate(`({ left: screen.availLeft, top: screen.availTop, width: screen.availWidth, height: screen.availHeight })`)
+  const onScreen = 120 >= area.left && 140 >= area.top && 120 + 800 <= area.left + area.width && 140 + 520 <= area.top + area.height
+  report.area = area
+  report.restoredOk = near(b.width, 800) && near(b.height, 520) && (onScreen
+    ? near(b.x, 120) && near(b.y, 140)
+    : b.x >= area.left - 2 && b.y >= area.top - 2 && b.x + b.width <= area.left + area.width + 2 && b.y + b.height <= area.top + area.height + 2)
 
   // move and resize from the page (Electron forwards these to the window), then the debounced save writes them
   // (a size that fits this screen: the lab PC's screen is only 1024 px wide)

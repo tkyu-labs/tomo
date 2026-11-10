@@ -32,8 +32,19 @@ function skillName(args: Record<string, unknown>, titles: Record<string, I18n>):
   return title ?? { en: id, zh: id, ja: id }
 }
 
-/** One sentence for one step, in all three languages. */
-export function stepText(step: Pick<ToolStep, 'name' | 'args'>, titles: Record<string, I18n> = {}): I18n {
+/** What a terminal command did, for a student: a lookup on a website, a skill's own script, or something else. */
+type CommandKind = { kind: 'lookup'; host: string } | { kind: 'script'; skill?: string } | { kind: 'other' }
+export function commandKind(command: string): CommandKind {
+  const script = /(?:HERMES_SKILL_DIR\}?|[\\/]skills[\\/]([a-z0-9-]+))[\\/]scripts[\\/]/.exec(command)
+  if (script) return { kind: 'script', ...(script[1] ? { skill: script[1] } : {}) }
+  const url = /\b(?:curl|wget|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*?https?:\/\/([a-z0-9.-]+)/i.exec(command) ?? /https?:\/\/([a-z0-9.-]+)/i.exec(command)
+  if (url) return { kind: 'lookup', host: url[1]!.toLowerCase() }
+  return { kind: 'other' }
+}
+
+/** One sentence for one step, in all three languages. `skill`: the skill opened before this step in the same answer
+ * (a lookup or script then reads "with “School info”" instead of a host or "a step on this computer"). */
+export function stepText(step: Pick<ToolStep, 'name' | 'args'>, titles: Record<string, I18n> = {}, skill?: string): I18n {
   const a = step.args ?? {}
   switch (step.name) {
     case 'skills_list': return t('Looked at the skills Tomo can use', '查看 Tomo 会用的技能', 'Tomo が使えるスキルを確認しました')
@@ -78,7 +89,21 @@ export function stepText(step: Pick<ToolStep, 'name' | 'args'>, titles: Record<s
       return t(`Saved the file ${f}`, `保存文件 ${f}`, `ファイル ${f} を保存しました`)
     }
     case 'search_files': return t('Searched in files', '在文件中查找', 'ファイルを検索しました')
-    case 'terminal': return t('Ran a step on this computer', '在这台电脑上执行了一个操作', 'このコンピューターで処理を実行しました')
+    case 'terminal': {
+      const k = commandKind(str(a.command))
+      if (k.kind === 'lookup') {
+        const n = skill ? skillName({ name: skill }, titles) : undefined
+        return n
+          ? t(`Looked it up with “${n.en}”`, `通过「${n.zh}」查询资料`, `「${n.ja}」で調べました`)
+          : t(`Looked it up on ${k.host}`, `访问 ${k.host} 查询资料`, `${k.host} で調べました`)
+      }
+      if (k.kind === 'script') {
+        const n = skillName({ name: k.skill ?? skill ?? '' }, titles)
+        return n.en ? t(`Ran the check that comes with “${n.en}”`, `运行了「${n.zh}」附带的检查程序`, `「${n.ja}」の確認プログラムを実行しました`)
+          : t('Ran a check on this computer', '在这台电脑上运行了检查程序', 'このコンピューターで確認プログラムを実行しました')
+      }
+      return t('Worked on the information on this computer', '在这台电脑上整理了资料', 'このコンピューターで情報を整理しました')
+    }
     case 'memory': {
       const act = str(a.action)
       return act === 'remove'
@@ -102,8 +127,9 @@ export function stepText(step: Pick<ToolStep, 'name' | 'args'>, titles: Record<s
   }
 }
 
-/** The category in the folded line ("Skill · Browser"). */
-export function stepGroup(name: string): I18n {
+/** The category in the folded line ("Skill · Browser"); a terminal lookup counts as a search, not as files. */
+export function stepGroup(name: string, args?: Record<string, unknown> | null): I18n {
+  if (name === 'terminal' && commandKind(str(args?.command)).kind === 'lookup') return t('Search', '查询', '検索')
   if (name.startsWith('browser_') || name === 'tomo_browser_close') return t('Browser', '浏览器', 'ブラウザ')
   if (name === 'skill_view' || name === 'skills_list') return t('Skill', '技能', 'スキル')
   if (name.startsWith('web_')) return t('Web search', '网页搜索', 'Web 検索')

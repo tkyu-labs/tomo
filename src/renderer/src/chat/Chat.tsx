@@ -148,7 +148,13 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   const providerName = (id: ProviderId) => (id === 'custom' ? c('Custom endpoint', '自定义接口', 'カスタムエンドポイント') : providerLabel(id))
   const skillTitles = pack?.skillTitles ?? {}
   // one plain sentence per step; arguments arrive masked and are shown with the real values on the student's screen
-  const stepLine = (t: ToolStep) => unmask(pick(stepText(t, skillTitles), locale), values)
+  // the skill opened most recently before a step (in the same answer) names lookups and scripts done for it
+  const skillBefore = (steps: ToolStep[], step: ToolStep) => {
+    const i = steps.indexOf(step)
+    const opened = steps.slice(0, i < 0 ? 0 : i).reverse().find((x) => x.name === 'skill_view')
+    return opened ? String((opened.args?.name as string | undefined) ?? '').split('/')[0] : undefined
+  }
+  const stepLine = (t: ToolStep, steps: ToolStep[]) => unmask(pick(stepText(t, skillTitles, skillBefore(steps, t)), locale), values)
 
   return (
     <main className="main" data-testid="chat">
@@ -195,7 +201,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
                   <details className="tool-summary answer-tool" data-testid="tool-steps">
                     <summary>
                       {m.tools.every((t) => t.done) ? <Icon name="check" size={14} /> : <span className="spinner" />}
-                      {m.tools.map((t) => pick(stepGroup(t.name), locale)).filter((v, j, a) => a.indexOf(v) === j).join(' · ')}
+                      {m.tools.map((t) => pick(stepGroup(t.name, t.args), locale)).filter((v, j, a) => a.indexOf(v) === j).join(' · ')}
                       {' · '}{c(`${steps.length} steps`, `${steps.length} 个步骤`, `${steps.length} ステップ`)}
                       <Icon name="chevron" size={13} />
                     </summary>
@@ -203,13 +209,13 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
                       {steps.map((t) => (
                         <li key={t.id} data-testid="tool-step" title={t.name}>
                           {t.done ? <Icon name="check" size={12} /> : <span className="spinner small" />}
-                          <span className="tool-step-text">{stepLine(t)}</span>
+                          <span className="tool-step-text">{stepLine(t, steps)}</span>
                           {t.seconds != null && t.seconds >= SLOW_STEP_S && <span className="tool-step-time">{c(`${t.seconds.toFixed(1)} s`, `${t.seconds.toFixed(1)} 秒`, `${t.seconds.toFixed(1)} 秒`)}</span>}
                         </li>
                       ))}
                     </ol>
                   </details>
-                ))(mergeSteps(m.tools, (t) => `${t.name}|${pick(stepText(t, skillTitles), 'en')}`))}
+                ))(mergeSteps(m.tools, (t) => `${t.name}|${pick(stepText(t, skillTitles, skillBefore(m.tools, t)), 'en')}`))}
                 {m.text ? <div className="answer-body" data-testid="answer-text"><Markdown text={unmask(m.text, values)} /></div> : m.streaming && !m.cards?.length ? <p className="working-text">{c('Thinking…', '思考中…', '考えています…')}</p> : null}
                 {m.cards?.map((card, j) => <Card key={j} card={card} values={values} />)}
                 {m.personalSites?.length ? ((sites) => (

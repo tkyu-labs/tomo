@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeSteps, pageName, stepText, type ToolStep } from './toolSteps'
+import { mergeSteps, pageName, stepGroup, stepText, type ToolStep } from './toolSteps'
 
 const titles = { campussquare: { en: 'CampusSquare (read-only)', zh: 'CampusSquare（只读）', ja: 'CampusSquare（閲覧のみ）' } }
 
@@ -25,5 +25,19 @@ describe('tool steps in plain words', () => {
     const merged = mergeSteps([s('1', 'skills_list', 0.1), s('2', 'skills_list', 0.2), s('3', 'skill_view', 0), s('4', 'skills_list', 0)], (t) => t.name)
     expect(merged.map((t) => t.name)).toEqual(['skills_list', 'skill_view', 'skills_list'])
     expect(merged[0]!.seconds).toBeCloseTo(0.3)
+  })
+})
+
+describe('terminal steps in plain words', () => {
+  const titles2 = { 'school-info': { en: 'School info', zh: '学校官网检索', ja: '学校情報' }, 'course-planning': { en: 'Course planning', zh: '选课规划', ja: '履修プランニング' } }
+  it('a lookup names the skill it was for, else the site', () => {
+    const lookup = { name: 'terminal', args: { command: 'curl -fsS -X POST "https://sitossapi.gakuen.ac/v1/search" --data-binary @-' } }
+    expect(stepText(lookup, titles2, 'school-info').zh).toBe('通过「学校官网检索」查询资料')
+    expect(stepText(lookup, titles2).en).toBe('Looked it up on sitossapi.gakuen.ac')
+    expect(stepGroup('terminal', lookup.args).en).toBe('Search')
+  })
+  it("a skill's script and anything else", () => {
+    expect(stepText({ name: 'terminal', args: { command: '"$PY" "${HERMES_SKILL_DIR}/scripts/check_plan.py" -' } }, titles2, 'course-planning').zh).toBe('运行了「选课规划」附带的检查程序')
+    expect(stepText({ name: 'terminal', args: { command: 'ls -la' } }).zh).toBe('在这台电脑上整理了资料')
   })
 })

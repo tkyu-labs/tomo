@@ -152,8 +152,10 @@ html[data-platform="darwin"] .hatch-brand > * { -webkit-app-region: no-drag; }
 
 /* Memory → Saved from school systems (kept records) */
 .records-note { margin: -4px 0 12px; }
-.records-list { display: flex; flex-direction: column; gap: 8px; }
-.record-card { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+/* rows of the section's own card (no card inside a card), separated by hairlines */
+.records-list { display: flex; flex-direction: column; }
+.record-card { padding: 12px 14px; }   /* same insets as the section's title and its setting rows */
+.record-card + .record-card { border-top: var(--hairline) solid var(--border); }
 .record-head { display: flex; align-items: center; gap: 12px; }
 .record-head > .record-icon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-sm); color: var(--accent); background: var(--accent-soft); }
 .record-title { flex: 1; min-width: 0; }

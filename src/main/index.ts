@@ -168,7 +168,7 @@ function createWindow(): BrowserWindow {
       return
     }
     w.hide()
-    if (process.platform === 'win32' && !controller.settings.read().trayHintShown) {
+    if (!controller.settings.read().trayHintShown) {
       tray.showCloseHint()
       controller.settings.update((st) => { st.trayHintShown = true })
     }

@@ -66,6 +66,19 @@ export function PackSettings({ state, busy, run, reviewOpen, onReview }: { state
           </select>
         </div>
       </div>
+      {u.needsTomo && (
+        // a newer pack version needs a newer Tomo (pack.yaml requires.tomo): say why it does not update
+        <div className="setting-row" data-testid="pack-needs-tomo">
+          <div>
+            <strong>{c(`Version ${u.needsTomo.version} needs a newer Tomo`, `${u.needsTomo.version} 版需要更新的 Tomo`, `バージョン ${u.needsTomo.version} には新しい Tomo が必要です`)}</strong>
+            <span>{c(
+              'Your pack keeps working as it is. Update Tomo (Settings → About), then the pack updates too.',
+              '当前的能力包可以照常使用。先更新 Tomo（设置 → 关于），能力包随后也会更新。',
+              '今のパックはそのまま使えます。Tomo を更新すると（設定 → このアプリについて）、パックも更新されます。',
+            )}</span>
+          </div>
+        </div>
+      )}
       {u.available && (
         <div className="setting-row" data-testid="pack-available">
           <div>

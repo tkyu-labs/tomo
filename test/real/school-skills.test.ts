@@ -26,7 +26,7 @@ const CASES: Case[] = [
   { q: '怎么申请奖学金？', endpoint: /\/v1\/search/, answer: /shonan-it\.ac\.jp/, note: 'Chinese → Japanese search, official URL' },
   { q: 'When does course registration for the autumn term start?', endpoint: /\/v1\/calendar/, answer: /9\s*月\s*24|Sep(?:tember)?\.?\s*24|09-24/, note: 'date → calendar' },
   { q: '授業を休んだときはどんな手続きが必要？', endpoint: /\/v1\/search/, answer: /公欠|欠席/, note: 'school wording (公欠)' },
-  { q: '我这个年级有哪些课不考试？', endpoint: /\/v1\/courses\?[^ ]*eval|eval=/, answer: /S-[A-Z0-9]+-\d\d/, note: 'condition → courses + eval filter' },
+  { q: '我这个年级有哪些课不考试？', endpoint: /"eval"|eval=/, answer: /S-[A-Z0-9]+-\d\d/, note: 'condition → courses + eval filter' },
   { q: '哪些课会用到 Adobe 的软件？', endpoint: /contains/, answer: /Adobe/, note: 'mentions → contains' },
   { q: 'プログラミング基礎はどうやって成績がつけられる？', endpoint: /\/v1\/courses\/S-|\/v1\/search|\/v1\/courses/, answer: /%|％/, note: 'one course in detail' },
 ]

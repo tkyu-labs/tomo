@@ -104,7 +104,11 @@ const PERSONAL_MARK = /\[tomo-privacy\] personal data read on ([a-z0-9.-]+)/i
 /** …and a result that came from a kept record instead ("[tomo-privacy] kept record used: <id>"). */
 const KEPT_MARK = /\[tomo-privacy\] kept record used: ([0-9a-f-]{36})/i
 function personalSite(p: Record<string, unknown>): { personalSite?: string; keptRecord?: string } {
-  const text = [p.result_text, p.summary, typeof p.result === 'string' ? p.result : JSON.stringify(p.result ?? '')].filter((x) => typeof x === 'string').join('\n')
+  return privacyMarks([p.result_text, p.summary, typeof p.result === 'string' ? p.result : JSON.stringify(p.result ?? '')].filter((x) => typeof x === 'string').join('\n'))
+}
+
+/** The personal-data / kept-record mark in a tool result (live events and stored chats alike). */
+export function privacyMarks(text: string): { personalSite?: string; keptRecord?: string } {
   const kept = KEPT_MARK.exec(text)
   if (kept) return { keptRecord: kept[1]! }
   const m = PERSONAL_MARK.exec(text)

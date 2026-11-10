@@ -188,8 +188,13 @@ export interface SessionRow {
 
 export interface HistoryMessage {
   role: 'user' | 'assistant' | 'tool'
+  /** empty for tool rows (their results stay in the engine) */
   text: string
   name?: string
+  /** tool rows: the call's arguments (masked), so a reopened chat shows its steps and cards again */
+  args?: Record<string, unknown>
+  personalSite?: string
+  keptRecord?: string
 }
 
 export type ChatEvent =

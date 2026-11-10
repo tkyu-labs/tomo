@@ -67,6 +67,9 @@ describe('answer modes and study log', () => {
     expect(req).toContain('Answer mode: direct answer')
     const rec = ctl.study.records().at(-1)!
     expect(rec).toMatchObject({ mode: 'direct', topic: 'timetable', cards: ['sources'], sources_shown: 1, pack: 'example-u', turn: 1 })
+    // reopened later: the stored chat still has the card's call (masked), so the window can show the card again
+    const card = (await ctl.history(id)).find((m) => m.role === 'tool' && m.name === 'tomo_card')
+    expect(card).toMatchObject({ text: '', args: { kind: 'sources', data: { items: [{ title: 'Guide for {{FULL_NAME}}' }] } } })
   })
 
   it('logs an information-chain turn', async () => {

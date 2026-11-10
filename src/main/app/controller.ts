@@ -9,7 +9,7 @@ import { USER_MD_SEPARATOR, identifiersFrom, renderUserMd, userMemoryEntries } f
 import { activeHatch } from '@shared/pack/core-hatch'
 import type { Answers, Lang } from '@shared/pack/types'
 import { Masker, displayValues, placeholderLabels, placeholderNames, type IdentifierEntry } from '@shared/privacy/masker'
-import { HermesClient, toTurnEvent } from '../hermes/client'
+import { HermesClient, privacyMarks, toTurnEvent } from '../hermes/client'
 import { buildHermesEnv } from '../hermes/env'
 import { HermesProcess, type HermesRuntime } from '../hermes/process'
 import type { GatewayEvent } from '../hermes/rpc'
@@ -974,7 +974,9 @@ export class AppController {
     return res.messages
       .filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'tool')
       .filter((m) => m.display_kind !== 'hidden')
-      .map((m) => ({ role: m.role as HistoryMessage['role'], text: this.masker.mask(String(m.text ?? '')), name: m.name ?? undefined }))
+      .map((m): HistoryMessage => m.role === 'tool'
+        ? { role: 'tool', text: '', name: m.name ?? undefined, args: m.args ? this.masker.maskAny(m.args) as Record<string, unknown> : undefined, ...privacyMarks(String(m.text ?? '')) }
+        : { role: m.role as HistoryMessage['role'], text: this.masker.mask(String(m.text ?? '')), name: m.name ?? undefined })
       .filter((m) => m.role !== 'assistant' || m.text.trim())
   }
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppState, EngineRequest, MigrationState, Prefs, SessionRow, UpdateStatus } from '@shared/ipc'
 import { pick } from '@shared/pack/types'
 import { StreamUnmasker } from '@shared/privacy/masker'
-import { applyEvent, Chat, type ChatSession } from './chat/Chat'
+import { applyEvent, Chat, historyToMessages, type ChatSession } from './chat/Chat'
 import { RequestDialog } from './chat/RequestDialog'
 import { htmlLang, LocaleContext, type Locale } from './i18n'
 import { Memory } from './settings/Memory'
@@ -104,7 +104,7 @@ export function App() {
         ...all,
         [id]: {
           id, title: row?.title ?? '', busy: false, loaded: true,
-          messages: msgs.filter((m) => m.role !== 'tool').map((m) => m.role === 'user' ? { role: 'user' as const, text: m.text } : { role: 'assistant' as const, text: m.text, tools: [], streaming: false }),
+          messages: historyToMessages(msgs),
         },
       }))
     })

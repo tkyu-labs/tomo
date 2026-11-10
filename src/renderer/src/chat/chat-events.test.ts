@@ -32,3 +32,22 @@ describe('the finished answer', () => {
     expect(s.messages[1]).toMatchObject({ role: 'assistant', text: 'Half an ans' })
   })
 })
+
+describe('a reopened chat', () => {
+  it('gets back its steps, cards and personal-data notes, one answer per question', async () => {
+    const { historyToMessages } = await import('./Chat')
+    const msgs = historyToMessages([
+      { role: 'user', text: 'Which courses use Adobe?' },
+      { role: 'assistant', text: '{}' },
+      { role: 'tool', text: '', name: 'terminal', args: { command: 'curl …' } },
+      { role: 'tool', text: '', name: 'tomo_card', args: { kind: 'sources', data: { items: [{ title: 'シラバス' }] } } },
+      { role: 'tool', text: '', name: 'browser_console', args: {}, personalSite: 'portal.example-u.ac.jp' },
+      { role: 'assistant', text: 'Four courses, {{PREFERRED_NAME}}.' },
+      { role: 'user', text: 'Thanks' },
+      { role: 'assistant', text: 'You are welcome.' },
+    ])
+    expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+    expect(msgs[1]).toMatchObject({ text: 'Four courses, {{PREFERRED_NAME}}.', cards: [{ kind: 'sources' }], personalSites: ['portal.example-u.ac.jp'] })
+    expect((msgs[1] as { tools: { name: string; done: boolean }[] }).tools.map((t) => [t.name, t.done])).toEqual([['terminal', true], ['browser_console', true]])
+  })
+})

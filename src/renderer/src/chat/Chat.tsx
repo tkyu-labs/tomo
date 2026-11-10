@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AppState, ChatEvent, KeptRecordView, PackSummary, ProviderId } from '@shared/ipc'
+import type { AppState, ChatEvent, HistoryMessage, KeptRecordView, PackSummary, ProviderId } from '@shared/ipc'
 import { EngineStatus, useEngineStatus } from './EngineStatus'
 import { personalSiteName, pick } from '@shared/pack/types'
 import { StreamUnmasker, unmask } from '@shared/privacy/masker'
@@ -19,6 +19,28 @@ export type Msg =
   | { role: 'stopped' }
 
 export interface ChatSession { id: string; title: string; messages: Msg[]; busy: boolean; loaded: boolean }
+
+/** A stored chat as messages, one answer per question like the live chat: the turn's steps, cards and personal-data
+ * notes, and its last reply (text written next to tool calls is commentary, as in the live chat). Text stays masked
+ * here; the chat unmasks it when it renders. */
+export function historyToMessages(rows: HistoryMessage[]): Msg[] {
+  type Answer = Extract<Msg, { role: 'assistant' }>
+  const out: Msg[] = []
+  let answer: Answer | null = null
+  const close = () => { if (answer && (answer.text || answer.tools.length || answer.cards?.length)) out.push(answer); answer = null }
+  rows.forEach((r, i) => {
+    if (r.role === 'user') { close(); out.push({ role: 'user', text: r.text }); return }
+    const m: Answer = (answer ??= { role: 'assistant', text: '', tools: [], streaming: false })
+    if (r.role === 'assistant') { m.text = r.text; return }
+    if (r.name === 'tomo_card' && r.args && typeof r.args.kind === 'string') {
+      m.cards = [...(m.cards ?? []), { kind: r.args.kind, title: r.args.title as string | undefined, data: (r.args.data ?? {}) as Record<string, unknown> }]
+    } else m.tools.push({ id: `h${i}`, name: r.name ?? 'tool', done: true, args: r.args })
+    if (r.personalSite && !m.personalSites?.includes(r.personalSite)) m.personalSites = [...(m.personalSites ?? []), r.personalSite]
+    if (r.keptRecord && !m.keptRecords?.includes(r.keptRecord)) m.keptRecords = [...(m.keptRecords ?? []), r.keptRecord]
+  })
+  close()
+  return out
+}
 
 /** Applies one engine event to a session (pure, so it is unit-testable). */
 export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmasker, values: Record<string, string>): ChatSession {
@@ -161,7 +183,7 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
         )}
         {session?.messages.map((m, i) =>
           m.role === 'user' ? (
-            <div key={i} className="sent-turn"><div className="user-message new-message" data-testid="user-message">{m.text}</div></div>
+            <div key={i} className="sent-turn"><div className="user-message new-message" data-testid="user-message">{unmask(m.text, values)}</div></div>
           ) : m.role === 'assistant' ? (
             <div key={i} className="assistant-message" data-testid="assistant-message">
               <div className="assistant-avatar"><span>伴</span></div>
@@ -185,7 +207,7 @@ export function Chat({ session, topicId, pack, values, onSend, onStop, modelLabe
                     </ol>
                   </details>
                 ))(mergeSteps(m.tools, (t) => `${t.name}|${pick(stepText(t, skillTitles), 'en')}`))}
-                {m.text ? <div className="answer-body" data-testid="answer-text"><Markdown text={m.text} /></div> : m.streaming && !m.cards?.length ? <p className="working-text">{c('Thinking…', '思考中…', '考えています…')}</p> : null}
+                {m.text ? <div className="answer-body" data-testid="answer-text"><Markdown text={unmask(m.text, values)} /></div> : m.streaming && !m.cards?.length ? <p className="working-text">{c('Thinking…', '思考中…', '考えています…')}</p> : null}
                 {m.cards?.map((card, j) => <Card key={j} card={card} values={values} />)}
                 {m.personalSites?.length ? ((sites) => (
                   <p className="answer-fallback" data-testid="personal-used">

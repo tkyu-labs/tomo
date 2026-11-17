@@ -1,9 +1,10 @@
 // M5 "done when": walk first run to a first answer with the stub model, then audit labels in en / zh / ja.
 // Runs the built app with a throw-away data folder, the fictional test pack and macOS' mock keychain.
 // Usage: npm run build && node test/e2e/first-run.mjs
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { parse as parseYaml } from 'yaml'
 import { launchApp } from './cdp.mjs'
 import { SCAN } from './audit.mjs'
 import { startStubModel } from '../stub-model/server.mjs'
@@ -30,13 +31,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // network: a local mirror serves the fixture packs (with a packaged app: the local tomo-packs checkout, so a pack being
 // changed is tested before it is on main).
 const PACK = process.env.TOMO_E2E_PACK ?? 'example-u'
-// what the pack-page and kept-record steps expect from the pack in use (the fixture, or a real pack in packaged runs;
-// a real pack's counts change with the pack, so only that there are some is checked)
+// what the pack-page and kept-record steps expect, read from the pack in use (the fixture, or a real pack in packaged
+// runs): its first quick topic with a status card, that topic's record kind and site, the overview's counts
+const PACK_DIR = join(root, process.env.TOMO_E2E_APP ? 'tomo-packs/packs' : 'test/fixtures/packs', PACK)
+const manifest = parseYaml(readFileSync(join(PACK_DIR, 'pack.yaml'), 'utf8'))
+const recordTopics = (manifest.ui?.quick_topics ?? []).filter((t) => t.record)
+if (!recordTopics.length) throw new Error(`pack ${PACK} has no quick topic with a record (the topic-page steps need one)`)
+const topic = recordTopics[0]
+const kept = (manifest.permissions?.records ?? []).find((k) => k.id === topic.record)
 const PACK_CASE = {
-  'example-u': { kind: 'portal.self-check', host: 'portal.example-u.ac.jp', topic: 'Credits', nav: 'Pack overview|Credits', topicQuestions: 1, ask: 'Which categories am I short of?', skills: 1, overviewQuestions: 2 },
-  'shonan-it': { kind: 'campussquare.self-check', host: 'portal.shonan-it.ac.jp', topic: 'Credits & graduation', nav: 'Pack overview|Credits & graduation', topicQuestions: 3, ask: 'Which categories am I still short of?' },
-}[PACK]
-if (!PACK_CASE) throw new Error(`first-run.mjs has no expectations for pack ${PACK}`)
+  kind: topic.record, host: kept.origin, recordLabel: kept.label?.ja ?? topic.record,
+  topic: topic.label.en, nav: ['Pack overview', ...recordTopics.map((t) => t.label.en)].join('|'),
+  topicQuestions: topic.prompts.length, ask: topic.prompts[0].en, skills: (manifest.skills ?? []).length,
+  // as the overview counts: per skill, its distinct questions from the quick topics and the quick-ask suggestions
+  overviewQuestions: (manifest.skills ?? []).reduce((n, skill) => n + new Set([
+    ...(manifest.ui?.quick_topics ?? []).flatMap((t) => t.prompts.filter((p) => (p.skill ?? t.skill) === skill).map((p) => p.en)),
+    ...(manifest.ui?.quick_ask_suggestions ?? []).filter((q) => q.skill === skill).map((q) => q.text.en)]).size, 0),
+}
 const packMirror = await startPackMirror(join(root, process.env.TOMO_E2E_APP ? 'tomo-packs/packs' : 'test/fixtures/packs'))
 // TOMO_E2E_PORTABLE=<password>: portable mode (data in <root>/Data, secrets protected by this password)
 const PORTABLE = process.env.TOMO_E2E_PORTABLE ?? ''
@@ -329,7 +340,7 @@ try {
   }
   report.audit = Object.fromEntries(Object.entries(audits).filter(([, v]) => v.length))
   console.log(JSON.stringify(report, null, 2))
-  const ok = report.nameDraft?.includes('〔') && !/Lin Mei/.test(report.nameDraft) && report.tokenLostNote && report.identity?.placeholderKept && !report.identity.raw && report.identity.shown === 'Lin Hua' && report.memoryEdit?.endsWith('{{FULL_NAME}} likes tea.') && report.memoryEditShown?.endsWith('Lin Mei likes tea.') && report.packsFromMirror && report.gakuenField && report.gakuenNoCredit && !report.testerWording && report.sheetOrder === 'openai,openai-api,openrouter,deepseek,custom' && report.gakuenEye?.join() === 'text:true:eye-slash,password:false:eye' && (!PORTABLE || (report.portableSetup && report.portableBlocked)) && report.finish.every((f) => f.endsWith(':done')) && report.packSelected && report.trafficLightsClear && report.enginePill?.includes('ready') && report.modelSelected && (REAL ? report.answer.length > 0 : report.answer.includes('Lin Mei') && report.card?.includes('For Lin Mei') && report.cardLinkAndHeader?.link === 'https://syllabus.example-u.ac.jp/course/1' && report.cardLinkAndHeader.oneLine && report.cardLinkAndHeader.looksLikeLink && report.hoverChecked > 0 && report.hoverShift === 0 && report.examplesShown && report.summaryName?.includes('{{FULL_NAME}}') && report.chatgptSignIn && report.unreachableReported && /flex/.test(report.maskedTag?.display ?? '') && report.maskedTag.gap >= 3 && report.maskedTag.centred && report.toolStepsLayout?.leftDiff === 0 && report.toolStepText === 'Looked at the skills Tomo can use' && Math.abs(report.toolStepsLayout.topDiff) <= 1 && report.keptUsed?.includes('Used your saved') && report.keptUsed.includes('2026年度 後学期') && report.keptRecord?.head.includes('自己判定') && report.keptRecord.fields === 1 && report.keptRecord.table === '判定結果（詳細）' && report.keptRecord.rows === 1 && report.keptRecord.text?.includes('終了時点') && report.keptAgain && report.keptDeleted && report.moreHidden === 'hidden' && report.chatMenu === 'Rename|Pin|Delete' && report.unpinLabel === 'Unpin' && report.deleteDialog.includes('Renamed chat') && report.chatDeleted && report.packNav === PACK_CASE.nav && report.topicPage?.source.includes('2026年度 後学期') && !report.topicPage.composer && report.topicPage.questions === PACK_CASE.topicQuestions && report.topicAsk?.title === 'New chat' && report.topicAsk.box === PACK_CASE.ask && (PACK_CASE.skills ? report.overview?.skills === PACK_CASE.skills && report.overview.questions === PACK_CASE.overviewQuestions : report.overview?.skills > 0 && report.overview.questions > 0)) && (REAL || (report.removeDialog && report.generalHatch === 'About you' && report.afterRemove?.pack === null && !report.afterRemove.hatchPending && report.afterRemove.memory.length === 2 && report.afterRemove.memory[1].startsWith('The user skipped'))) && report.banner?.kind === 'app-ready' && report.banner.text.includes('9.9.9') && report.banner.action === 'Restart now' && report.bannerDismissed && report.settingsColumns === 1 && report.packSettings?.section && report.packSettings.mode === 'auto' && report.fallbackSection?.fallback && report.fallbackSection.connections === 1 && !report.leak && Object.keys(report.audit).length === 0
+  const ok = report.nameDraft?.includes('〔') && !/Lin Mei/.test(report.nameDraft) && report.tokenLostNote && report.identity?.placeholderKept && !report.identity.raw && report.identity.shown === 'Lin Hua' && report.memoryEdit?.endsWith('{{FULL_NAME}} likes tea.') && report.memoryEditShown?.endsWith('Lin Mei likes tea.') && report.packsFromMirror && report.gakuenField && report.gakuenNoCredit && !report.testerWording && report.sheetOrder === 'openai,openai-api,openrouter,deepseek,custom' && report.gakuenEye?.join() === 'text:true:eye-slash,password:false:eye' && (!PORTABLE || (report.portableSetup && report.portableBlocked)) && report.finish.every((f) => f.endsWith(':done')) && report.packSelected && report.trafficLightsClear && report.enginePill?.includes('ready') && report.modelSelected && (REAL ? report.answer.length > 0 : report.answer.includes('Lin Mei') && report.card?.includes('For Lin Mei') && report.cardLinkAndHeader?.link === 'https://syllabus.example-u.ac.jp/course/1' && report.cardLinkAndHeader.oneLine && report.cardLinkAndHeader.looksLikeLink && report.hoverChecked > 0 && report.hoverShift === 0 && report.examplesShown && report.summaryName?.includes('{{FULL_NAME}}') && report.chatgptSignIn && report.unreachableReported && /flex/.test(report.maskedTag?.display ?? '') && report.maskedTag.gap >= 3 && report.maskedTag.centred && report.toolStepsLayout?.leftDiff === 0 && report.toolStepText === 'Looked at the skills Tomo can use' && Math.abs(report.toolStepsLayout.topDiff) <= 1 && report.keptUsed?.includes('Used your saved') && report.keptUsed.includes('2026年度 後学期') && report.keptRecord?.head.includes(PACK_CASE.recordLabel) && report.keptRecord.fields === 1 && report.keptRecord.table === '判定結果（詳細）' && report.keptRecord.rows === 1 && report.keptRecord.text?.includes('終了時点') && report.keptAgain && report.keptDeleted && report.moreHidden === 'hidden' && report.chatMenu === 'Rename|Pin|Delete' && report.unpinLabel === 'Unpin' && report.deleteDialog.includes('Renamed chat') && report.chatDeleted && report.packNav === PACK_CASE.nav && report.topicPage?.source.includes('2026年度 後学期') && !report.topicPage.composer && report.topicPage.questions === PACK_CASE.topicQuestions && report.topicAsk?.title === 'New chat' && report.topicAsk.box === PACK_CASE.ask && report.overview?.skills === PACK_CASE.skills && report.overview.questions === PACK_CASE.overviewQuestions) && (REAL || (report.removeDialog && report.generalHatch === 'About you' && report.afterRemove?.pack === null && !report.afterRemove.hatchPending && report.afterRemove.memory.length === 2 && report.afterRemove.memory[1].startsWith('The user skipped'))) && report.banner?.kind === 'app-ready' && report.banner.text.includes('9.9.9') && report.banner.action === 'Restart now' && report.bannerDismissed && report.settingsColumns === 1 && report.packSettings?.section && report.packSettings.mode === 'auto' && report.fallbackSection?.fallback && report.fallbackSection.connections === 1 && !report.leak && Object.keys(report.audit).length === 0
   console.log(ok ? 'E2E OK' : 'E2E FAILED')
   process.exitCode = ok ? 0 : 1
 } catch (e) {

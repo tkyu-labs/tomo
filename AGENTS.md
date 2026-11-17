@@ -88,8 +88,10 @@ npm run test:e2e                 # builds, then drives the real app (smoke, wind
   you touch processes, the browser, the tray or files. Tests too: no Unix file modes on Windows, no screen that
   starts at 0,0 (a second display moves it), no `/tmp` paths handed to Node from Git Bash.
 - UI text comes from packs as well: a label or Hatch question can be much longer than the fixture's (Japanese
-  sentences). Layout checks run with a real pack in the packaged first-run test; pack-specific expectations of
-  `test/e2e/first-run.mjs` live in its `PACK_CASE` table.
+  sentences). Layout checks run with a real pack in the packaged first-run test, which reads what it expects (topics,
+  record kinds, overview counts) from that pack's `pack.yaml`.
+- Tomo knows no school, its tests neither: a pack's real-model questions and what counts as right live in the pack
+  (`evals/cases.yaml`, see tomo-packs `AGENTS.md` § Evals); `test/real/pack-evals.test.ts` only runs them.
 
 ## Version numbers
 

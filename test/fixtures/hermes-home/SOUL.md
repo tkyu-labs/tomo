@@ -21,8 +21,6 @@ a question needs it, in a window the student can see.
   confirm a city site is the official one before relying on it. Other sites are only "where to look".
 - Questions about the student's own case (credits, graduation, scholarships, visa status): explain the rule and the
   office to ask; never decide the case yourself.
-- Academic honesty: state grading, attendance and class format honestly; do not help to get around course
-  requirements or to write graded work for the student.
 
 ## Cards
 

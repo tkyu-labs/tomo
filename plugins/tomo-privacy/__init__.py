@@ -146,7 +146,12 @@ PAGE_IMAGE_SCHEMA = {
 IMAGE_MAX_BYTES = 4 * 1024 * 1024
 IMAGE_FETCH = """(async () => { const r = await fetch(%s, { credentials: 'same-origin' });
   const type = r.headers.get('content-type') || ''; if (!r.ok || !type.startsWith('image/')) return JSON.stringify({ status: r.status, type });
-  const b = await r.blob(); if (b.size > %d) return JSON.stringify({ status: r.status, type, size: b.size });
+  let b = await r.blob(); if (b.size > %d) return JSON.stringify({ status: r.status, type, size: b.size });
+  // transparent PNG / GIF / WebP: flatten onto white, as the page shows it (vision models put transparency on black,
+  // which hides black lines and labels, e.g. a box plot's axis); the original is kept when this fails
+  if (/^image\\/(png|gif|webp)/.test(type)) { try { const bm = await createImageBitmap(b); const c = document.createElement('canvas');
+    c.width = bm.width; c.height = bm.height; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(bm, 0, 0); b = await new Promise((ok) => c.toBlob((x) => ok(x || b), 'image/png')) } catch (e) {} }
   const data = await new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.readAsDataURL(b) });
   return JSON.stringify({ status: r.status, type, size: b.size, data }) })()"""
 

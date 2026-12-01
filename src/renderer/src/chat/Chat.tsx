@@ -432,7 +432,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
               placeholder={command ? (command.id === 'steer' ? c('What should Tomo also consider?', '要补充什么？', '何を伝えますか？') : c('Your question for this skill…', '输入要用这个技能回答的问题…', 'このスキルで答えてほしい質問…')) : !canAsk ? c('You can ask as soon as the AI engine is ready', 'AI 引擎就绪后就可以提问', 'AI エンジンの準備ができたら質問できます') : pack ? c(`Ask Tomo about ${pack.manifest.school.name.en}…`, `向 Tomo 询问 ${pack.manifest.school.name.zh} 的问题…`, `${pack.manifest.school.name.ja}について Tomo に質問…`) : c('Ask Tomo…', '问 Tomo…', 'Tomo に質問…')}
               rows={1}
             />
-            <button className="model-chip" onClick={onOpenModel} title={c('Model & usage', '模型与用量', 'モデルと利用状況')}>{modelLabel}</button>
+            <button className="model-chip" data-testid="model-chip" onClick={onOpenModel} title={c('Model & usage', '模型与用量', 'モデルと利用状況')}>{modelLabel}</button>
             {busy ? (
               <button className="send-button stop" data-testid="stop" onClick={onStop} aria-label={c('Stop', '停止', '停止')}><Icon name="stop" size={16} /></button>
             ) : (

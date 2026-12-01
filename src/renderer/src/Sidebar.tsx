@@ -6,7 +6,7 @@ import { Icon, isIconName } from './ui/Icon'
 
 // chat: `draft` (+ `n`, so each one is a new chat) is a question from a pack page put into the message box;
 // `topicId` says which quick topic it came from (study log)
-export type View = { kind: 'chat'; sessionId?: string; topicId?: string; draft?: string; n?: number } | { kind: 'settings' } | { kind: 'memory' }
+export type View = { kind: 'chat'; sessionId?: string; topicId?: string; draft?: string; n?: number } | { kind: 'settings' } | { kind: 'model' } | { kind: 'memory' }
   | { kind: 'overview' } | { kind: 'topic'; topicId: string }
 
 export interface ChatActions {
@@ -68,7 +68,7 @@ export function Sidebar({ view, onView, pack, sessions, titles, actions }: {
           <Icon name="eye" />
           <span className="nav-item-label">{c('About you', '关于你', 'あなたについて')}</span>
         </button>
-        <button className={`nav-item ${view.kind === 'settings' ? 'current' : ''}`} data-testid="nav-settings" onClick={() => onView({ kind: 'settings' })}>
+        <button className={`nav-item ${view.kind === 'settings' || view.kind === 'model' ? 'current' : ''}`} data-testid="nav-settings" onClick={() => onView({ kind: 'settings' })}>
           <Icon name="settings" />
           <span className="nav-item-label">{c('Settings', '设置', '設定')}</span>
         </button>

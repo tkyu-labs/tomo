@@ -1,5 +1,6 @@
-// Settings → Model & usage: the provider in use, its model and thinking level, the fallback (on by default with a
-// second connection) and the connected providers. Changing providers rewrites Hermes' config and restarts the engine.
+// The Model & usage page (from Settings and the model chip under the message box): the provider in use, its model and
+// thinking level, the fallback (on by default with a second connection), GakuenAI's spend this month and the connected
+// providers. Changing providers rewrites Hermes' config and restarts the engine.
 import { useEffect, useState } from 'react'
 import type { AppState, Connection, FallbackChoice, ModelList, ProviderId, Reasoning, UsageSummary } from '@shared/ipc'
 import { useCopy } from '../i18n'
@@ -34,7 +35,7 @@ export function ModelSettings({ state, busy, run }: { state: AppState; busy: str
   return (
     <>
       <section className="settings-section" data-testid="model-usage">
-        <h2>{c('Model & usage', '模型与用量', 'モデルと利用状況')}</h2>
+        <h2>{c('Model', '模型', 'モデル')}</h2>
         <div className="setting-row">
           <div><strong>{c('Provider', '服务商', 'プロバイダー')}</strong><span>{active ? `${name(active.id)}${state.keyHint ? ` · ${state.keyHint}` : ''}` : '—'}</span></div>
           {active && connections.length > 1 && (
@@ -59,19 +60,6 @@ export function ModelSettings({ state, busy, run }: { state: AppState; busy: str
             ))}
           </div>
         </div>
-        {active?.id === 'gakuen' && (
-          <div className="setting-row" data-testid="gakuen-usage">
-            <div>
-              <strong>{c('This month (estimate)', '本月用量（估算）', '今月の利用額（概算）')}</strong>
-              <span>{c(
-                "Worked out from the tokens Tomo used and OpenRouter's list price for the same model; GakuenAI's own figure may differ.",
-                '按 Tomo 用掉的 token 数和 OpenRouter 上同一模型的标价估算，GakuenAI 的实际计费可能不同。',
-                'Tomo が使ったトークン数と OpenRouter の同じモデルの定価から計算した概算です。GakuenAI の実際の請求額とは異なることがあります。',
-              )}</span>
-            </div>
-            <strong className="usage-amount" data-testid="gakuen-usage-amount">{usage === null ? '…' : usage.usd === null ? '—' : `≈ ${usd(usage.usd)}`}</strong>
-          </div>
-        )}
       </section>
 
       {active && (
@@ -127,6 +115,22 @@ export function ModelSettings({ state, busy, run }: { state: AppState; busy: str
               '予備のサービスにも個人データ保護が適用され、氏名と学籍番号はマスクされたままです。予備が答えた回答はチャットに表示されます。',
             )}
           </p>
+        </section>
+      )}
+
+      {active?.id === 'gakuen' && (
+        <section className="settings-section" data-testid="gakuen-usage">
+          <h2>{c('GakuenAI this month', '本月 GakuenAI 用量', '今月の GakuenAI 利用量')}</h2>
+          <div className="setting-row usage-row">
+            <div>
+              <strong data-testid="gakuen-usage-amount">{usage === null ? '…' : usage.usd === null ? '—' : c(`≈ ${usd(usage.usd)} (estimate)`, `约 ${usd(usage.usd)}（估算）`, `約 ${usd(usage.usd)}（概算）`)}</strong>
+              <span>{c(
+                "Worked out from the tokens Tomo used and OpenRouter's list price for the same model; GakuenAI's own figure may differ.",
+                '按 Tomo 用掉的 token 数和 OpenRouter 上同一模型的标价估算，GakuenAI 的实际计费可能不同。',
+                'Tomo が使ったトークン数と OpenRouter の同じモデルの定価から計算した概算です。GakuenAI の実際の請求額とは異なることがあります。',
+              )}</span>
+            </div>
+          </div>
         </section>
       )}
 

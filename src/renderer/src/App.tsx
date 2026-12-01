@@ -8,6 +8,7 @@ import { PauseNote } from './approvals'
 import { withAttachments, type Attachment } from '@shared/attachments'
 import { htmlLang, LocaleContext, type Locale } from './i18n'
 import { Memory } from './settings/Memory'
+import { ModelUsagePage } from './settings/ModelUsagePage'
 import { Settings } from './settings/Settings'
 import { MigrationScreen } from './setup/Migration'
 import { EngineSetupScreen } from './setup/EngineSetup'
@@ -249,7 +250,9 @@ export function App() {
             <div className="main-column">
             {notice && bannerKey(notice) !== dismissed && <Banner notice={notice} onAction={onBanner} onDismiss={() => setDismissed(bannerKey(notice))} />}
             {view.kind === 'settings' ? (
-              <Settings state={state} refresh={refresh} onPrefs={(p) => void setPrefs(p)} packReview={packReview} onPackReview={setPackReview} />
+              <Settings state={state} refresh={refresh} onPrefs={(p) => void setPrefs(p)} packReview={packReview} onPackReview={setPackReview} onOpenModel={() => setView({ kind: 'model' })} />
+            ) : view.kind === 'model' ? (
+              <ModelUsagePage state={state} refresh={refresh} onBack={() => setView({ kind: 'settings' })} />
             ) : view.kind === 'overview' ? (
               <PackOverview pack={state.pack} onAsk={ask} />
             ) : view.kind === 'topic' ? (
@@ -268,7 +271,7 @@ export function App() {
                 onSend={(t, topic, files) => void send(t, topic, files)}
                 onStop={() => view.sessionId && void window.tomo.interrupt(view.sessionId)}
                 modelLabel={state.provider?.model ?? ''}
-                onOpenModel={() => setView({ kind: 'settings' })}
+                onOpenModel={() => setView({ kind: 'model' })}
                 notice={<PauseNote state={state} refresh={refresh} />}
                 files={state.files}
                 onFiles={(change) => window.tomo.setFiles(change).then(refresh)}

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { personalSiteNames } from '@shared/pack/types'
-import type { AppState, Prefs, UpdateStatus } from '@shared/ipc'
+import type { AppState, Prefs, UpdateStatus, UsageSummary } from '@shared/ipc'
 import { useCopy, useLocale, type Locale } from '../i18n'
-import { ModelSettings } from './ModelSettings'
+import { providerLabel } from '../setup/ProviderSheet'
 import { PackSettings } from './PackSettings'
 import { ApprovalSettings } from './ApprovalSettings'
 import { StorageSettings } from './StorageSettings'
@@ -10,7 +10,7 @@ import { ChangePasswordSheet } from '../setup/Portable'
 
 const SCALES = [0.8, 0.9, 1, 1.1, 1.25]
 
-export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: { state: AppState; refresh: () => Promise<AppState>; onPrefs: (p: Partial<Prefs>) => void; packReview: boolean; onPackReview: (open: boolean) => void }) {
+export function Settings({ state, refresh, onPrefs, packReview, onPackReview, onOpenModel }: { state: AppState; refresh: () => Promise<AppState>; onPrefs: (p: Partial<Prefs>) => void; packReview: boolean; onPackReview: (open: boolean) => void; onOpenModel: () => void }) {
   const c = useCopy()
   const { locale, setLocale } = useLocale()
   const [busy, setBusy] = useState<string | null>(null)
@@ -21,6 +21,10 @@ export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: 
   const mac = document.documentElement.dataset.platform === 'darwin'
   const [update, setUpdate] = useState<UpdateStatus | null>(null)
   useEffect(() => { void window.tomo.updateStatus().then(setUpdate); return window.tomo.onUpdateStatus(setUpdate) }, [])
+  const active = state.provider
+  const [usage, setUsage] = useState<UsageSummary | null>(null)
+  useEffect(() => { if (active?.id === 'gakuen') void window.tomo.gakuenUsage().then(setUsage).catch(() => setUsage(null)) }, [active?.id])
+  const providerName = (id: string) => (id === 'custom' ? c('Custom endpoint', '自定义接口', 'カスタムエンドポイント') : providerLabel(id as Parameters<typeof providerLabel>[0]))
 
   const run = async (label: string, fn: () => Promise<unknown>, done?: string) => {
     setBusy(label)
@@ -104,10 +108,6 @@ export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: 
           </div>
         </section>
 
-        <ModelSettings state={state} busy={busy} run={run} />
-
-        <PackSettings state={state} busy={busy} run={run} reviewOpen={packReview} onReview={onPackReview} />
-
         <ApprovalSettings state={state} busy={busy} run={run} />
 
         <section className="settings-section">
@@ -159,6 +159,21 @@ export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: 
         </section>
 
         <StorageSettings />
+
+        <PackSettings state={state} busy={busy} run={run} reviewOpen={packReview} onReview={onPackReview} />
+
+        <section className="settings-section" data-testid="model-summary">
+          <h2>{c('Model & usage', '模型与用量', 'モデルと利用状況')}</h2>
+          <div className="setting-row">
+            <div>
+              <strong data-testid="model-summary-text">{active ? `${providerName(active.id)} · ${active.model}` : c('No AI provider connected', '尚未连接 AI 服务', 'AI サービスが未接続です')}</strong>
+              <span>{active?.id === 'gakuen'
+                ? (usage?.usd != null ? c(`GakuenAI this month: ≈ $${usage.usd.toFixed(2)}`, `本月 GakuenAI：约 $${usage.usd.toFixed(2)}`, `今月の GakuenAI：約 $${usage.usd.toFixed(2)}`) : c('GakuenAI this month: —', '本月 GakuenAI：—', '今月の GakuenAI：—'))
+                : c(`${state.connections.length} connected`, `已连接 ${state.connections.length} 个服务`, `${state.connections.length} 件接続済み`)}</span>
+            </div>
+            <button className="secondary" data-testid="open-model-page" onClick={onOpenModel}>{c('Change…', '更改…', '変更…')}</button>
+          </div>
+        </section>
 
         <section className="settings-section" data-testid="study">
           <h2>{c('User study', '用户实验', 'ユーザー調査')}</h2>

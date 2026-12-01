@@ -43,6 +43,8 @@ export interface Settings {
   filesAllowed?: boolean
   /** The one-time notice about files and images (what is and is not hidden) was accepted. */
   filesNoticeSeen?: boolean
+  /** Cache folders a clear could not delete (a file still open): deleted at the next start, before the engine runs. */
+  pendingClear?: string[]
 }
 
 export const DEFAULT_SETTINGS: Settings = {

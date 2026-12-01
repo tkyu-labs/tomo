@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, shell } from 'electron'
+import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { IPC, type AppInfo, type ApprovalMode, type Attachment, type FallbackChoice, type MemoryTarget, type PackUpdateMode, type ProviderChoice, type ProviderId } from '@shared/ipc'
 import { localeFromTag } from '@shared/locale'
@@ -253,6 +254,10 @@ handle(IPC.setApprovalMode, (mode: ApprovalMode) => controller.setApprovalMode(m
 handle(IPC.pauseApprovals, (minutes: number | 'forever' | null) => controller.pauseApprovals(minutes))
 handle(IPC.setFiles, (change: { allowed?: boolean; noticeSeen?: boolean }) => controller.setFiles(change))
 handle(IPC.savePasted, (bytes: Uint8Array, mime: string) => controller.savePasted(bytes, mime))
+handle(IPC.storage, () => controller.storage())
+handle(IPC.openWorkshop, async () => { mkdirSync(paths.workshop, { recursive: true }); const err = await shell.openPath(paths.workshop); if (err) throw new Error(err) })
+handle(IPC.emptyWorkshop, (scope: 'downloads' | 'all') => controller.emptyWorkshop(scope === 'all' ? 'all' : 'downloads'))
+handle(IPC.clearCache, () => controller.clearCache())
 handle(IPC.gakuenUsage, () => controller.gakuenUsage())
 handle(IPC.identities, () => controller.identities())
 handle(IPC.setIdentity, (id: string, value: string | Record<string, string>) => controller.setIdentity(id, value))

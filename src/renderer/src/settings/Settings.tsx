@@ -5,6 +5,7 @@ import { useCopy, useLocale, type Locale } from '../i18n'
 import { ModelSettings } from './ModelSettings'
 import { PackSettings } from './PackSettings'
 import { ApprovalSettings } from './ApprovalSettings'
+import { StorageSettings } from './StorageSettings'
 import { ChangePasswordSheet } from '../setup/Portable'
 
 const SCALES = [0.8, 0.9, 1, 1.1, 1.25]
@@ -156,6 +157,8 @@ export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: 
             <button className="danger-button" onClick={() => setConfirmDelete('everything')}>{c('Delete…', '删除…', '削除…')}</button>
           </div>
         </section>
+
+        <StorageSettings />
 
         <section className="settings-section" data-testid="study">
           <h2>{c('User study', '用户实验', 'ユーザー調査')}</h2>

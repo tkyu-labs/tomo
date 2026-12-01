@@ -48,6 +48,11 @@ export type ProviderId = 'gakuen' | 'openai' | 'openai-api' | 'openrouter' | 'de
 /** `default`: Tomo sets no level; the model / provider decides (GakuenAI's default). */
 export type Reasoning = 'default' | 'off' | 'low' | 'medium' | 'high'
 export type AnswerMode = 'direct' | 'chain'
+/** Settings → Storage: bytes in the workshop (downloads / made for the student) and in the caches. */
+export interface StorageInfo {
+  workshop: { downloads: number; made: number; madeCount: number }
+  cache: { runtime: number; browser: number }
+}
 /** Hermes approvals.mode Tomo offers (never 'off': it would also approve tomo-privacy's own questions). */
 export type ApprovalMode = 'manual' | 'smart'
 /** Approvals paused until this time (epoch ms), until turned on again ('forever'), or not paused (null). */
@@ -337,6 +342,11 @@ export interface TomoApi {
   readTextFile(path: string): Promise<string>
   previewPdf(path: string): Promise<void>
   startDrag(path: string): void
+  /** Settings → Storage: sizes; open the workshop; empty it (downloads only or everything); clear the caches. */
+  storage(): Promise<StorageInfo>
+  openWorkshop(): Promise<void>
+  emptyWorkshop(scope: 'downloads' | 'all'): Promise<StorageInfo>
+  clearCache(): Promise<{ storage: StorageInfo; left: string[] }>
   /** Replace a memory file's entries (edited on screen with real values; stored as placeholders). Returns what was stored. */
   saveMemory(target: MemoryTarget, entries: string[]): Promise<string[]>
   restartEngine(): Promise<void>
@@ -421,6 +431,10 @@ export const IPC = {
   readTextFile: 'tomo:read-text-file',
   previewPdf: 'tomo:preview-pdf',
   startDrag: 'tomo:start-drag',
+  storage: 'tomo:storage',
+  openWorkshop: 'tomo:open-workshop',
+  emptyWorkshop: 'tomo:empty-workshop',
+  clearCache: 'tomo:clear-cache',
   identities: 'tomo:identities',
   setIdentity: 'tomo:set-identity',
   addPersonal: 'tomo:add-personal',

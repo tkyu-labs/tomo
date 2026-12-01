@@ -33,6 +33,7 @@ import { HERMES_PIN } from '../engine/pin'
 import { SettingsFile, type Settings } from './settings'
 import { moveDownloadsIntoWorkshop } from './workshop'
 import { ChatFiles, changedFiles, inside, snapshotWorkshop, type Snapshot } from './files-out'
+import { browserCacheParts, removeAll, runtimeCacheParts, storageInfo, workshopParts, type StorageInfo } from './storage'
 import { withRetry } from '../net/sources'
 import { UsageMeter, type UsageSummary } from './usage'
 import { StudyLog } from './study-log'
@@ -268,6 +269,36 @@ export class AppController {
       if (typeof change.allowed === 'boolean') s.filesAllowed = change.allowed
       if (change.noticeSeen === true) s.filesNoticeSeen = true
     })
+  }
+
+  // ------------------------------------------------------------------ Settings → Storage
+  storage(): StorageInfo {
+    return storageInfo(this.opts.paths.data, this.opts.paths.workshop, this.opts.paths.browserProfile)
+  }
+
+  /** Empty the workshop: only the downloaded school files (fetched again when needed), or everything in it. */
+  emptyWorkshop(scope: 'downloads' | 'all'): StorageInfo {
+    if (this.runningTurns.size) throw new Error('Tomo is answering a question; empty the workshop when it is done.')
+    const w = workshopParts(this.opts.paths.workshop)
+    const downloads = existsSync(w.downloads) ? readdirSync(w.downloads).map((n) => join(w.downloads, n)) : []
+    removeAll(scope === 'all' ? [...downloads, ...w.made] : downloads)
+    return this.storage()
+  }
+
+  /**
+   * Clear the caches: the engine (and with it Tomo's browser) stops first, so no file is open (Windows locks open
+   * files); what is listed is deleted and measured again before the engine starts again. Anything left is named and
+   * deleted at the next start.
+   */
+  async clearCache(): Promise<{ storage: StorageInfo; left: string[] }> {
+    if (this.runningTurns.size) throw new Error('Tomo is answering a question; clear the cache when it is done.')
+    const wasRunning = !!this.hermes && this.hermes.state !== 'stopped'
+    await this.stopEngine()
+    const left = removeAll([...runtimeCacheParts(this.opts.paths.data), ...browserCacheParts(this.opts.paths.browserProfile)])
+    this.settings.update((s) => { s.pendingClear = left.length ? left : undefined })
+    const storage = this.storage()
+    if (wasRunning) void this.startEngine(true).catch(() => undefined)
+    return { storage, left }
   }
 
   /** A picture under a name that says nothing about the student: pasted screenshots already are; others are copied
@@ -691,6 +722,12 @@ export class AppController {
     }
     this.opts.engine?.cleanupStale() // old engine folders a previous switch could not delete
     moveDownloadsIntoWorkshop(this.opts.paths.data) // 0.4.0: <data>/downloads → workshop/downloads (once)
+    // cache folders the last clear could not delete (a file was still open), before anything opens them again
+    const pending = this.settings.read().pendingClear
+    if (pending?.length) {
+      const left = removeAll(pending)
+      this.settings.update((s) => { s.pendingClear = left.length ? left : undefined })
+    }
     const moved = evacuateDotenv(this.opts.paths.hermesHome)
     if (Object.keys(moved).length) this.secrets.update((d) => { Object.assign(d.keys, moved) })
     const secrets = this.secrets.read()

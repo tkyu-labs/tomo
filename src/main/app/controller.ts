@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import { attachmentKind, withAttachments, type Attachment } from '@shared/attachments'
 import type {
   AppState, AnswerMode, ChatEvent, KeptRecordView, Connection, EngineProgress, EngineRequest, FallbackChoice, FinishTask, HistoryMessage, IdentityField, MemoryTarget, PackList, Prefs,
@@ -22,7 +22,7 @@ import { SecretStore, type Encryptor } from '../secrets/store'
 import { checkPut, prune, removeMirror, upsert, usable, writeMirror } from '../records/records'
 import { displayBlocks, type KeptRecord } from '@shared/records'
 import { personalSiteName } from '@shared/pack/types'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { PortableKey } from '../secrets/portable'
 import { evacuateDotenv } from '../setup/home'
 import { listModels, setModel, setReasoning } from '../setup/model'
@@ -32,6 +32,7 @@ import { agentBrowserDir, installAgentBrowser } from '../engine/agent-browser'
 import { HERMES_PIN } from '../engine/pin'
 import { SettingsFile, type Settings } from './settings'
 import { moveDownloadsIntoWorkshop } from './workshop'
+import { ChatFiles, changedFiles, inside, snapshotWorkshop, type Snapshot } from './files-out'
 import { withRetry } from '../net/sources'
 import { UsageMeter, type UsageSummary } from './usage'
 import { StudyLog } from './study-log'
@@ -144,6 +145,11 @@ export class AppController {
   private masker = new Masker([])
   private pendingRequests = new Map<string, Pending>()
   private readonly approvalBurst = new ApprovalBurst()
+  /** Files made per chat and turn, and the files students added (0.4.0). */
+  private get chatFiles(): ChatFiles { return new ChatFiles(join(this.opts.paths.data, 'chat-files.json')) }
+  /** Questions asked so far per chat (counted from the history the first time), and the running turn's workshop. */
+  private readonly turnCounts = new Map<string, number>()
+  private readonly turnWorkshop = new Map<string, { turn: number; before: Snapshot }>()
   private requestSeq = 0
   readonly study: StudyLog
   /** GakuenAI spend estimate (usage.json + a daily OpenRouter price cache in Tomo's folder) */
@@ -262,6 +268,18 @@ export class AppController {
       if (typeof change.allowed === 'boolean') s.filesAllowed = change.allowed
       if (change.noticeSeen === true) s.filesNoticeSeen = true
     })
+  }
+
+  /** A picture under a name that says nothing about the student: pasted screenshots already are; others are copied
+   * into the workshop (pasted/image-<hash>.<ext>, the same picture once). */
+  private neutralImage(path: string): string {
+    const dir = join(this.opts.paths.workshop, 'pasted')
+    if (inside(path, dir) && /^(screenshot|image)-[\w-]+\.\w+$/.test(basename(path))) return path
+    const ext = (extname(path) || '.png').toLowerCase()
+    const name = `image-${createHash('sha256').update(readFileSync(path)).digest('hex').slice(0, 12)}${ext}`
+    mkdirSync(dir, { recursive: true })
+    if (!existsSync(join(dir, name))) copyFileSync(path, join(dir, name))
+    return join(dir, name)
   }
 
   /** A pasted screenshot has no file: it is kept in the workshop (pasted/) so the agent can look at it. */
@@ -772,6 +790,20 @@ export class AppController {
     }
     this.study.event(raw.session_id, ev)
     this.opts.emit.chat(raw.session_id, ev)
+    if (ev.kind === 'complete' || ev.kind === 'error') this.reportMadeFiles(raw.session_id)
+  }
+
+  /** After a turn: files new or changed in the workshop are kept for the chat and shown as cards. */
+  private reportMadeFiles(sessionId: string): void {
+    const t = this.turnWorkshop.get(sessionId)
+    if (!t) return
+    this.turnWorkshop.delete(sessionId)
+    try {
+      const made = changedFiles(this.opts.paths.workshop, t.before)
+      if (!made.length) return
+      this.chatFiles.addMade(sessionId, t.turn, made)
+      this.opts.emit.chat(sessionId, { kind: 'files', files: made })
+    } catch { /* a card is a convenience: never break the chat */ }
   }
 
   /** GakuenAI turns only (a fallback answer comes from another provider's model and is not counted). */
@@ -1014,6 +1046,8 @@ export class AppController {
       this.runningTurns.delete(sessionId)
     }
     await this.readyRpc.request('session.delete', { session_id: sessionId })
+    this.chatFiles.forget(sessionId)
+    this.turnCounts.delete(sessionId)
     this.pinSession(sessionId, false)
   }
 
@@ -1058,19 +1092,40 @@ export class AppController {
     const { session_id, stored_session_id } = await this.rpcClient.createSession()
     const stored = stored_session_id || session_id
     this.remember(stored, session_id)
+    this.turnCounts.set(stored, 0)
     return stored
   }
 
   async history(sessionId: string): Promise<HistoryMessage[]> {
     const res = await this.readyRpc.request('session.resume', { session_id: sessionId })
     this.remember(sessionId, res.session_id)
-    return res.messages
+    const rows = res.messages
       .filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'tool')
       .filter((m) => m.display_kind !== 'hidden')
       .map((m): HistoryMessage => m.role === 'tool'
         ? { role: 'tool', text: '', name: m.name ?? undefined, args: m.args ? this.masker.maskAny(m.args) as Record<string, unknown> : undefined, ...privacyMarks(String(m.text ?? '')) }
         : { role: m.role as HistoryMessage['role'], text: this.masker.mask(String(m.text ?? '')), name: m.name ?? undefined })
       .filter((m) => m.role !== 'assistant' || m.text.trim())
+    // the files Tomo made in each turn, after that turn's rows (the window shows them as cards again)
+    const made = this.chatFiles.made(sessionId)
+    const out: HistoryMessage[] = []
+    let turn = 0
+    const flush = (t: number) => { for (const e of made.filter((x) => x.turn === t)) out.push({ role: 'tool', text: '', name: 'tomo_files', args: { files: e.files } }) }
+    for (const r of rows) {
+      if (r.role === 'user') { flush(turn); turn++ }
+      out.push(r)
+    }
+    flush(turn)
+    this.turnCounts.set(sessionId, turn)
+    return out
+  }
+
+  /** A file the window may open, preview, drag or save: in the workshop, or one a student added to a chat. */
+  checkFile(path: string): string {
+    if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('not a file')
+    const ok = inside(path, this.opts.paths.workshop) || this.chatFiles.allAdded().has(path)
+    if (!ok || !existsSync(path) || !statSync(path).isFile()) throw new Error('not a file Tomo may open')
+    return path
   }
 
   /** Sessions with a turn in progress (asked before quitting on close). */
@@ -1081,13 +1136,21 @@ export class AppController {
 
   async send(sessionId: string, text: string, topic?: string, attachments: Attachment[] = []): Promise<void> {
     const files = checkAttachments(attachments, this.settings.read().filesAllowed !== false)
+    this.chatFiles.addAdded(sessionId, files.map((f) => f.path))
+    // which question of the chat this is, and the workshop before it (its new files become cards afterwards)
+    if (!this.turnCounts.has(sessionId)) await this.history(sessionId).catch(() => this.turnCounts.set(sessionId, 0))
+    const turn = (this.turnCounts.get(sessionId) ?? 0) + 1
+    this.turnCounts.set(sessionId, turn)
+    this.turnWorkshop.set(sessionId, { turn, before: snapshotWorkshop(this.opts.paths.workshop) })
     this.runningTurns.add(sessionId)
     this.study.turnStarted(sessionId, topic ?? null)
     try {
       await this.withSession(sessionId, async (id) => {
-        // pictures go to the model as pixels with the next turn (image.attach takes the original path, no copy);
-        // documents stay where they are and are named in the prompt, the agent reads them with read_file
-        for (const f of files.filter((a) => a.kind === 'image')) await this.readyRpc.request('image.attach', { session_id: id, path: f.path })
+        // pictures go to the model as pixels with the next turn; Hermes writes their path into the message after Tomo
+        // masked it (and auxiliary calls such as the chat title see it unmasked), so image.attach gets a copy in the
+        // workshop under a neutral name, never a path with the student's name in it. Documents stay where they are
+        // and are named in the prompt Tomo masks; the agent reads them with read_file.
+        for (const f of files.filter((a) => a.kind === 'image')) await this.readyRpc.request('image.attach', { session_id: id, path: this.neutralImage(f.path) })
         return this.rpcClient.submit(id, withAttachments(text, files)) // masked inside HermesClient
       })
     } catch (e) {

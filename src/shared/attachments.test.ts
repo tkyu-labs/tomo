@@ -8,12 +8,12 @@ describe('attachments in the prompt', () => {
       { path: 'C:\\Users\\x\\Pictures\\時間割.png', name: '時間割.png', kind: 'image' },
     ])
     expect(prompt).toBe('要約して\n[User attached file: /Users/{{FULL_NAME}}/Desktop/授業資料 第3回.pdf]\n[User attached image: 時間割.png]')
-    expect(splitAttachments(prompt)).toEqual({ text: '要約して', files: [{ kind: 'file', name: '授業資料 第3回.pdf' }, { kind: 'image', name: '時間割.png' }] })
+    expect(splitAttachments(prompt)).toEqual({ text: '要約して', files: [{ kind: 'file', name: '授業資料 第3回.pdf', path: '/Users/{{FULL_NAME}}/Desktop/授業資料 第3回.pdf' }, { kind: 'image', name: '時間割.png' }] })
   })
   it('leaves a message without files alone, and a message of files only has empty text', () => {
     expect(withAttachments('hello', [])).toBe('hello')
     expect(splitAttachments('hello')).toEqual({ text: 'hello', files: [] })
-    expect(splitAttachments(withAttachments('', [{ path: 'C:\\a\\b.docx', name: 'b.docx', kind: 'file' }]))).toEqual({ text: '', files: [{ kind: 'file', name: 'b.docx' }] })
+    expect(splitAttachments(withAttachments('', [{ path: 'C:\\a\\b.docx', name: 'b.docx', kind: 'file' }]))).toEqual({ text: '', files: [{ kind: 'file', name: 'b.docx', path: 'C:\\a\\b.docx' }] })
   })
   it('tells images from documents', () => {
     expect(attachmentKind('a.PNG')).toBe('image')

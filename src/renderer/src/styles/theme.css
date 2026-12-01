@@ -771,3 +771,26 @@ html[data-theme="dark"] .conversation-more:hover, html[data-theme="dark"] .conve
 .drop-overlay span { color: var(--text-muted); font-size: 13px; }
 .notice-list { margin: 4px 0 10px; padding-left: 1.2em; display: grid; gap: 6px; font-size: 13px; }
 
+/* files Tomo made and previews (0.4.0) */
+.file-cards { display: grid; gap: 6px; margin-top: 10px; }
+.file-card { display: flex; align-items: center; gap: 10px; width: min(360px, 100%); padding: 10px 12px; border: 0; border-radius: var(--r-md); background: var(--surface); box-shadow: 0 0 0 var(--hairline, 1px) var(--border), 0 1px 3px rgba(0, 0, 0, .06); color: var(--text); text-align: left; cursor: pointer; }
+.file-card:hover { box-shadow: 0 0 0 1px var(--accent-soft), 0 2px 8px rgba(0, 0, 0, .08); }
+.file-card-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); color: var(--accent); background: var(--accent-soft); flex: none; }
+.file-card-text { min-width: 0; display: grid; }
+.file-card-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.file-card-text small { color: var(--text-muted); font-size: 12px; }
+.file-card-open { margin-left: auto; color: var(--text-muted); flex: none; }
+.attachment-chip[role], .sent-turn .attachment-chip, .composer .attachment-chip { cursor: default; }
+.sent-turn .attachment-chip.file, .composer .attachment-chip { cursor: pointer; }
+.file-preview { width: min(880px, calc(100vw - 60px)); height: min(720px, calc(var(--app-h, 100vh) - 60px)); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.file-preview-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 20px; box-shadow: inset 0 -1px 0 var(--border); }
+.file-preview-head > div { min-width: 0; margin-right: auto; display: grid; }
+.file-preview-head h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.file-preview-head small { color: var(--text-muted); font-size: 12px; }
+.file-preview-head .secondary { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.file-preview-body { flex: 1; min-height: 0; overflow: auto; }
+.file-preview-body img { display: block; max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
+.file-preview.image .file-preview-body { display: grid; place-items: center; background: rgba(120, 120, 128, .08); }
+.preview-markdown { max-width: 680px; margin: 0 auto; padding: 22px 28px; font-size: 14px; line-height: 1.7; }
+.preview-text { margin: 0; padding: 18px 22px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+

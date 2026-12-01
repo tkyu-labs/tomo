@@ -232,6 +232,8 @@ export type ChatEvent =
   | { kind: 'title'; title: string }
   /** This turn was answered by the fallback provider (the one in use could not answer). */
   | { kind: 'fallback'; provider: ProviderId; model: string; from: ProviderId }
+  /** Files Tomo made in this turn (new or changed in the workshop): shown as cards under the answer. */
+  | { kind: 'files'; files: { path: string; name: string; size: number }[] }
 
 /** A question from the engine that the student answers (approval, clarify). */
 export interface EngineRequest {
@@ -328,6 +330,13 @@ export interface TomoApi {
   savePasted(bytes: Uint8Array, mime: string): Promise<Attachment>
   /** The path of a dropped or chosen file (preload: webUtils.getPathForFile); '' when it has none. */
   pathForFile(file: File): string
+  /** Files Tomo made or a student added (checked in main): open, show in folder, save a copy, drag out, preview. */
+  openFile(path: string): Promise<void>
+  revealFile(path: string): Promise<void>
+  saveFileAs(path: string): Promise<string | null>
+  readTextFile(path: string): Promise<string>
+  previewPdf(path: string): Promise<void>
+  startDrag(path: string): void
   /** Replace a memory file's entries (edited on screen with real values; stored as placeholders). Returns what was stored. */
   saveMemory(target: MemoryTarget, entries: string[]): Promise<string[]>
   restartEngine(): Promise<void>
@@ -406,6 +415,12 @@ export const IPC = {
   pauseApprovals: 'tomo:pause-approvals',
   setFiles: 'tomo:set-files',
   savePasted: 'tomo:save-pasted',
+  openFile: 'tomo:open-file',
+  revealFile: 'tomo:reveal-file',
+  saveFileAs: 'tomo:save-file-as',
+  readTextFile: 'tomo:read-text-file',
+  previewPdf: 'tomo:preview-pdf',
+  startDrag: 'tomo:start-drag',
   identities: 'tomo:identities',
   setIdentity: 'tomo:set-identity',
   addPersonal: 'tomo:add-personal',

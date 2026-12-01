@@ -14,13 +14,14 @@ export function formatBytes(n: number): string {
 }
 
 /** The attachments of a message (in the box with a remove button, or on a sent message by name only). */
-export function AttachmentChips({ items, onRemove }: { items: (Pick<Attachment, 'name' | 'kind'> & Partial<Pick<Attachment, 'size'>>)[]; onRemove?: (i: number) => void }) {
+export function AttachmentChips({ items, onRemove, onOpen }: { items: (Pick<Attachment, 'name' | 'kind'> & Partial<Pick<Attachment, 'size'>>)[]; onRemove?: (i: number) => void; onOpen?: (i: number) => boolean }) {
   const c = useCopy()
   if (!items.length) return null
   return (
     <div className="attachment-chips" data-testid="attachment-chips">
       {items.map((a, i) => (
-        <span key={`${a.name}-${i}`} className={`attachment-chip ${a.kind}`} title={a.name} data-testid="attachment-chip">
+        <span key={`${a.name}-${i}`} className={`attachment-chip ${a.kind}`} title={a.name} data-testid="attachment-chip"
+          onClick={(e) => { if (!(e.target as HTMLElement).closest('button') && onOpen?.(i)) e.currentTarget.blur() }}>
           <Icon name={a.kind === 'image' ? 'image' : 'file'} size={12} />
           <span className="attachment-name">{a.name}</span>
           {a.size != null && <small>{formatBytes(a.size)}</small>}

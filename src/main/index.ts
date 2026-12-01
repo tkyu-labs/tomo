@@ -15,6 +15,7 @@ import { withRetry } from './net/sources'
 import { fetchCatalogPacks } from './pack/remote'
 import { portableRoot, tomoDataDir, tomoPaths } from './paths'
 import { PortableKey } from './secrets/portable'
+import { registerFileHandlers, registerFileScheme, serveFileScheme } from './files-ipc'
 
 const isDev = !app.isPackaged
 const appRoot = resolve(app.getAppPath())
@@ -28,6 +29,7 @@ const dataDir = process.env.TOMO_DATA_DIR || (portable ? join(portable, 'Data') 
   devRoot: isDev ? appRoot : undefined,
 })
 const paths = tomoPaths(dataDir)
+registerFileScheme() // before app ready (tomo-file:// for pictures in chats)
 const appIconDir = isDev ? join(appRoot, 'build-resources') : process.resourcesPath
 // Chromium's own profile (cache, local storage) goes inside Tomo's folder, never next to it in the user's profile.
 app.setPath('userData', join(dataDir, 'electron'))
@@ -188,6 +190,13 @@ function createWindow(): BrowserWindow {
 const handle = (channel: string, fn: (...args: never[]) => unknown) =>
   ipcMain.handle(channel, (_e, ...args) => (fn as (...a: unknown[]) => unknown)(...args))
 
+registerFileHandlers({
+  check: (p) => controller.checkFile(p),
+  window: () => win ?? undefined,
+  iconPath: join(appIconDir, 'icon.png'),
+  saveDir: () => app.getPath('downloads'),
+})
+
 handle(IPC.appInfo, (): AppInfo => ({ version: app.getVersion(), platform: process.platform as AppInfo['platform'], dataDir: paths.data }))
 handle(IPC.getState, () => controller.getState())
 handle(IPC.setPrefs, async (p: Parameters<AppController['setPrefs']>[0]) => { await controller.setPrefs(p); tray.refresh() })
@@ -290,6 +299,7 @@ function setMenu(): void {
 app.whenReady().then(async () => {
   if (!primaryInstance) return
   setMenu()
+  serveFileScheme((p) => controller.checkFile(p))
   updater.start()
   // school pack updates from the tomo-packs main branch (mirror first, GitHub second)
   controller.packUpdater.start()

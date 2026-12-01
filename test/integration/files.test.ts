@@ -60,6 +60,8 @@ const turn = async (sessionId: string, text: string, files: { path: string; name
   return stub.requests.slice(reqs).map((r) => r.raw).join('\n')
 }
 const leaks = (raw: string) => /Lin Mei|23B0001|リン ?メイ/.test(raw)
+/** where a leak sits in what the model got (empty when nothing leaked), so a failure says which request carried it */
+const leakAt = (raw: string) => { const m = /Lin Mei|23B0001|リン ?メイ/.exec(raw); return m ? raw.slice(Math.max(0, m.index - 300), m.index + 100) : '' }
 const toPlaceholder = (p: string) => p.replace('Lin Mei', '{{FULL_NAME}}')
 
 describe('files in a chat', () => {
@@ -88,11 +90,28 @@ describe('files in a chat', () => {
     expect(readFileSync(join(dir, 'data', 'workshop', '要約 第3回.md'), 'utf8')).toBe('# Summary')
   })
 
+  it('shows files made in a turn as cards (also in the reopened chat) and lets the window open only allowed files', async () => {
+    const id = await ctl.createSession()
+    const before = events.length
+    await turn(id, `TOOL:write_file ARGS:${JSON.stringify({ path: 'notes/要約 2.md', content: '# Two' })}`)
+    const card = events.slice(before).find(([s, e]) => s === id && e.kind === 'files')?.[1] as { files: { name: string; path: string }[] } | undefined
+    expect(card?.files.map((f) => f.name)).toEqual(['notes/要約 2.md'])
+    const rows = await ctl.history(id)
+    expect(rows.some((r) => r.name === 'tomo_files' && JSON.stringify(r.args).includes('要約 2.md'))).toBe(true)
+    // allowed: the workshop and files a student added; refused: anything else in the data folder, "..", relative paths
+    expect(ctl.checkFile(card!.files[0]!.path)).toBe(card!.files[0]!.path)
+    expect(ctl.checkFile(doc)).toBe(doc)
+    expect(() => ctl.checkFile(join(dir, 'data', 'settings.json'))).toThrow()
+    expect(() => ctl.checkFile(join(dir, 'data', 'workshop', '..', 'settings.json'))).toThrow()
+    expect(() => ctl.checkFile('settings.json')).toThrow()
+  })
+
   it('attaches a picture through image.attach (the stub model gets a path reference)', async () => {
     const id = await ctl.createSession()
     const raw = await turn(id, 'What is on this?', [{ path: pic, name: '時間割.png', kind: 'image', size: PNG.length }])
-    expect(raw).toContain('時間割.png')
-    expect(leaks(raw)).toBe(false)
+    expect(raw).toContain('時間割.png') // the line Tomo writes (masked with the rest of the prompt)
+    expect(raw).toMatch(/pasted[\\/]+image-[0-9a-f]{12}\.png/) // what Hermes is given: a neutral copy in the workshop
+    expect(leakAt(raw)).toBe('')
   })
 
   it('keeps a pasted screenshot in the workshop and refuses files when they are turned off', async () => {

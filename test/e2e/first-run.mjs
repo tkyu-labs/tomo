@@ -1,7 +1,7 @@
 // M5 "done when": walk first run to a first answer with the stub model, then audit labels in en / zh / ja.
 // Runs the built app with a throw-away data folder, the fictional test pack and macOS' mock keychain.
 // Usage: npm run build && node test/e2e/first-run.mjs
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
@@ -21,7 +21,7 @@ async function mainEval(expression) {
   const [t] = await (await fetch(`http://127.0.0.1:${INSPECT}/json/list`)).json()
   const ws = new WebSocket(t.webSocketDebuggerUrl)
   await new Promise((r) => ws.addEventListener('open', r))
-  const res = await new Promise((r) => { ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.id === 1) r(d) }); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, includeCommandLineAPI: true } })) })
+  const res = await new Promise((r) => { ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.id === 1) r(d) }); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, includeCommandLineAPI: true, awaitPromise: true } })) })
   ws.close()
   return res.result?.result?.value
 }
@@ -65,6 +65,19 @@ const clickText = (sel, text) => app.evaluate(`[...document.querySelectorAll(${J
 const type = (sel, value) => app.evaluate(`(() => { const el = ${$(sel)}; const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
 const next = async () => { await click('[data-testid=setup-next]'); await sleep(250) }
 const report = {}
+/** A one-page PDF whose /Title the viewer shows once it parsed the file (checked with Electron 45.2.1, macOS + Windows). */
+function onePagePdf(title) {
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    null, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', `<< /Title (${title}) >>`]
+  const stream = 'BT /F1 18 Tf 40 100 Td (Hello from Tomo) Tj ET'
+  objs[3] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`
+  let out = '%PDF-1.4\n'; const offs = []
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n` })
+  const x = out.length
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')
+  return out + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 6 0 R >>\nstartxref\n${x}\n%%EOF\n`
+}
 /** Moves the real mouse over every chip of each question that shows course examples; counts layout shifts. */
 async function hoverCheck() {
   const qs = await app.evaluate(`[...document.querySelectorAll('.hatch-question')].map((q, i) => q.querySelector('.hatch-note.examples') ? i : -1).filter((i) => i >= 0)`)
@@ -230,7 +243,7 @@ try {
     const own = join(data, '..', `Lin Mei ${process.pid}`)
     mkdirSync(own, { recursive: true })
     const pdf = join(own, '授業資料 第3回.pdf'), png = join(own, '時間割 前期.png')
-    writeFileSync(pdf, '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n')
+    writeFileSync(pdf, onePagePdf('TomoPreviewTest'), 'latin1')
     writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
     const box = await app.evaluate(`(() => { const r = document.querySelector('[data-testid=chat] .chat-scroll').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })()`)
     const drag = { items: [], files: [pdf, png], dragOperationsMask: 1 }
@@ -248,6 +261,38 @@ try {
     report.sentChips = await app.evaluate(`[...[...document.querySelectorAll('.sent-turn')].at(-1).querySelectorAll('[data-testid=attachment-chip] .attachment-name')].map((e) => e.textContent)`)
     const filed = stub.requests.filter((r) => r.raw.includes('Summarize these files')).map((r) => r.raw).join('\n')
     report.promptFiles = filed.includes('[User attached file: ') && filed.includes('授業資料 第3回.pdf') && filed.includes('時間割 前期.png') && filed.includes('{{FULL_NAME}}')
+    // files Tomo made in a turn become cards: a Markdown file (preview renders it) and a picture (through tomo-file://)
+    await type('[data-testid=composer]', `TOOL:write_file ARGS:${JSON.stringify({ path: '要約 test.md', content: '# 要約\n\n- 締切は金曜\n- 4ページまで' })}`)
+    await click('[data-testid=send]')
+    await sleep(500)
+    await app.waitFor(`!document.querySelector('[data-testid=stop]')`, 90000)
+    report.mdTurn = await app.waitFor(`!![...document.querySelectorAll('[data-testid=assistant-message]')].at(-1).querySelector('[data-testid=file-card]')`, 10000).then(() => 'card', async () => ({
+      answer: await app.evaluate(`[...document.querySelectorAll('[data-testid=assistant-message]')].at(-1)?.innerText.slice(0, 300)`),
+      workshop: existsSync(join(data, 'workshop')) ? readdirSync(join(data, 'workshop')) : 'missing',
+    }))
+    // (a path without the student's name: terminal commands get no placeholders filled, by design)
+    const plainPng = join(tmpdir(), `tomo-e2e-${process.pid}.png`)
+    writeFileSync(plainPng, readFileSync(png))
+    await type('[data-testid=composer]', `TOOL:terminal ARGS:${JSON.stringify({ command: `cp "${plainPng.replace(/\\/g, '/')}" "図.png"` })}`)
+    await click('[data-testid=send]')
+    await app.waitFor(`!document.querySelector('[data-testid=stop]') && !![...document.querySelectorAll('[data-testid=assistant-message]')].at(-1).querySelector('[data-testid=file-card]')`, 90000)
+    report.cards = await app.evaluate(`[...document.querySelectorAll('[data-testid=file-card] strong')].map((e) => e.textContent)`)
+    await app.evaluate(`[...document.querySelectorAll('[data-testid=file-card]')].find((c) => c.textContent.includes('要約 test.md')).click(), true`)
+    report.mdPreview = await app.waitFor(`document.querySelector('[data-testid=file-preview] .preview-markdown .md-h1')?.textContent`, 10000).catch(() => null)
+    await click('[data-testid=preview-close]'); await sleep(200)
+    await app.evaluate(`[...document.querySelectorAll('[data-testid=file-card]')].find((c) => c.textContent.includes('図.png')).click(), true`)
+    report.imagePreview = await app.waitFor(`(() => { const i = document.querySelector('[data-testid=preview-image]'); return i && i.complete && i.naturalWidth > 0 && i.src.startsWith('tomo-file:') })()`, 10000).then(() => true, () => false)
+    await click('[data-testid=preview-close]'); await sleep(200)
+    // a path outside the workshop and not added by the student is refused through the protocol
+    report.protocolRefuses = await app.evaluate(`new Promise((r) => { const i = new Image(); i.onload = () => r(false); i.onerror = () => r(true); i.src = 'tomo-file://f/' + encodeURIComponent(${JSON.stringify(join(data, 'settings.json'))}) })`)
+    // the PDF the student added opens in a window of its own with Chromium's viewer ("1 / 1", its title)
+    await app.evaluate(`[...document.querySelectorAll('.sent-turn [data-testid=attachment-chip]')].find((c) => c.textContent.includes('授業資料 第3回.pdf')).click(), true`)
+    const viewer = `(async () => { const w = require('electron').BrowserWindow.getAllWindows().find((x) => x.getTitle().includes('授業資料') || x.webContents.getURL().endsWith('.pdf')); if (!w) return null; const f = w.webContents.mainFrame.framesInSubtree.find((x) => x.url.startsWith('chrome-extension://')); if (!f) return 'no viewer'; return f.executeJavaScript("(() => { const out = []; const walk = (n) => { if (!n) return; if (n.nodeType === 3 && n.textContent.trim()) out.push(n.textContent.trim()); if (n.shadowRoot) walk(n.shadowRoot); for (const c of n.childNodes || []) walk(c) }; walk(document.documentElement); return out.join(' | ') })()") })()`
+    for (let i = 0; i < 40 && !String(report.pdfViewer ?? '').includes('TomoPreviewTest'); i++) { await sleep(500); report.pdfViewer = await mainEval(viewer) }
+    report.pdfViewer = String(report.pdfViewer ?? '').includes('TomoPreviewTest') && /\| ?1 ?\|/.test(String(report.pdfViewer))
+    // close the viewer and give the chat window its focus back (later steps blur inputs and resize the first window)
+    await mainEval(`(() => { const { BrowserWindow } = require('electron'); for (const w of BrowserWindow.getAllWindows()) if (w.getParentWindow()) w.destroy(); BrowserWindow.getAllWindows()[0]?.focus(); return true })()`); await sleep(300)
+    await mainEval(`(() => { for (const w of require('electron').BrowserWindow.getAllWindows()) if (w.webContents.getURL().endsWith('.pdf')) w.close(); return true })()`)
     removeDir(own)
     // kept records: a skill keeps a page of the personal-data site, a later answer uses it and says so
     await app.evaluate(`window.tomo.setPersonalConsent(true).then(() => true)`)
@@ -270,8 +315,11 @@ try {
     report.chatMenu = await app.evaluate(`[...document.querySelectorAll('[data-testid=chat-menu] [role=menuitem]')].map((b) => b.textContent).join('|')`)
     await audit('en:chat-menu')
     await click('[data-testid=chat-menu-rename]'); await sleep(100)
-    await app.evaluate(`(() => { const el = document.querySelector('[data-testid=chat-rename]'); el.value = 'Renamed chat'; el.blur(); return true })()`)
-    await app.waitFor(`${row}?.textContent.includes('Renamed chat') && document.querySelector('[data-testid=chat-title]').textContent === 'Renamed chat'`, 15000)
+    await app.evaluate(`(() => { const el = document.querySelector('[data-testid=chat-rename]'); el.focus(); el.value = 'Renamed chat'; el.blur(); return true })()`)
+    await app.waitFor(`${row}?.textContent.includes('Renamed chat') && document.querySelector('[data-testid=chat-title]').textContent === 'Renamed chat'`, 15000).catch(async (e) => {
+      const seen = await app.evaluate(`JSON.stringify({ row: ${row}?.textContent, title: document.querySelector('[data-testid=chat-title]')?.textContent, input: !!document.querySelector('[data-testid=chat-rename]') })`)
+      throw new Error(`${e.message} — ${seen}`)
+    })
     await app.evaluate(`${row}.querySelector('[data-testid=chat-more]').click(), true`); await sleep(100)
     await click('[data-testid=chat-menu-pin]')
     await app.waitFor(`${row}?.querySelector('.conversation-title .icon')`, 15000)
@@ -381,7 +429,7 @@ try {
   }
   report.audit = Object.fromEntries(Object.entries(audits).filter(([, v]) => v.length))
   console.log(JSON.stringify(report, null, 2))
-  const ok = report.nameDraft?.includes('〔') && !/Lin Mei/.test(report.nameDraft) && report.tokenLostNote && report.identity?.placeholderKept && !report.identity.raw && report.identity.shown === 'Lin Hua' && report.memoryEdit?.endsWith('{{FULL_NAME}} likes tea.') && report.memoryEditShown?.endsWith('Lin Mei likes tea.') && report.packsFromMirror && report.gakuenField && report.gakuenNoCredit && !report.testerWording && report.sheetOrder === 'openai,openai-api,openrouter,deepseek,custom' && report.gakuenEye?.join() === 'text:true:eye-slash,password:false:eye' && (!PORTABLE || (report.portableSetup && report.portableBlocked)) && report.finish.every((f) => f.endsWith(':done')) && report.packSelected && report.trafficLightsClear && report.enginePill?.includes('ready') && report.modelSelected && (REAL ? report.answer.length > 0 : report.answer.includes('Lin Mei') && report.card?.includes('For Lin Mei') && report.cardLinkAndHeader?.link === 'https://syllabus.example-u.ac.jp/course/1' && report.cardLinkAndHeader.oneLine && report.cardLinkAndHeader.looksLikeLink && report.hoverChecked > 0 && report.hoverShift === 0 && report.examplesShown && report.summaryName?.includes('{{FULL_NAME}}') && report.chatgptSignIn && report.unreachableReported && /flex/.test(report.maskedTag?.display ?? '') && report.maskedTag.gap >= 3 && report.maskedTag.centred && report.toolStepsLayout?.leftDiff === 0 && report.toolStepText === 'Looked at the skills Tomo can use' && report.filesNotice && report.chips?.join('|') === 'file:授業資料 第3回.pdf|image:時間割 前期.png' && report.noticeOnce && report.sentChips?.join('|') === '授業資料 第3回.pdf|時間割 前期.png' && report.promptFiles && Math.abs(report.toolStepsLayout.topDiff) <= 1 && report.keptUsed?.includes('Used your saved') && report.keptUsed.includes('2026年度 後学期') && report.keptRecord?.head.includes(PACK_CASE.recordLabel) && report.keptRecord.fields === 1 && report.keptRecord.table === '判定結果（詳細）' && report.keptRecord.rows === 1 && report.keptRecord.text?.includes('終了時点') && report.keptAgain && report.keptDeleted && report.moreHidden === 'hidden' && report.chatMenu === 'Rename|Pin|Delete' && report.unpinLabel === 'Unpin' && report.deleteDialog.includes('Renamed chat') && report.chatDeleted && report.packNav === PACK_CASE.nav && report.topicPage?.source.includes('2026年度 後学期') && !report.topicPage.composer && report.topicPage.questions === PACK_CASE.topicQuestions && report.topicAsk?.title === 'New chat' && report.topicAsk.box === PACK_CASE.ask && report.overview?.skills === PACK_CASE.skills && report.overview.questions === PACK_CASE.overviewQuestions) && (REAL || (report.removeDialog && report.generalHatch === 'About you' && report.afterRemove?.pack === null && !report.afterRemove.hatchPending && report.afterRemove.memory.length === 2 && report.afterRemove.memory[1].startsWith('The user skipped'))) && report.banner?.kind === 'app-ready' && report.banner.text.includes('9.9.9') && report.banner.action === 'Restart now' && report.bannerDismissed && report.settingsColumns === 1 && report.workshop && report.approvalSection && report.foreverAsks && report.foreverNotYet && report.foreverPaused && report.pauseNote?.includes('承認を一時停止中') && report.pauseNoteGone && report.packSettings?.section && report.packSettings.mode === 'auto' && report.fallbackSection?.fallback && report.fallbackSection.connections === 1 && !report.leak && Object.keys(report.audit).length === 0
+  const ok = report.nameDraft?.includes('〔') && !/Lin Mei/.test(report.nameDraft) && report.tokenLostNote && report.identity?.placeholderKept && !report.identity.raw && report.identity.shown === 'Lin Hua' && report.memoryEdit?.endsWith('{{FULL_NAME}} likes tea.') && report.memoryEditShown?.endsWith('Lin Mei likes tea.') && report.packsFromMirror && report.gakuenField && report.gakuenNoCredit && !report.testerWording && report.sheetOrder === 'openai,openai-api,openrouter,deepseek,custom' && report.gakuenEye?.join() === 'text:true:eye-slash,password:false:eye' && (!PORTABLE || (report.portableSetup && report.portableBlocked)) && report.finish.every((f) => f.endsWith(':done')) && report.packSelected && report.trafficLightsClear && report.enginePill?.includes('ready') && report.modelSelected && (REAL ? report.answer.length > 0 : report.answer.includes('Lin Mei') && report.card?.includes('For Lin Mei') && report.cardLinkAndHeader?.link === 'https://syllabus.example-u.ac.jp/course/1' && report.cardLinkAndHeader.oneLine && report.cardLinkAndHeader.looksLikeLink && report.hoverChecked > 0 && report.hoverShift === 0 && report.examplesShown && report.summaryName?.includes('{{FULL_NAME}}') && report.chatgptSignIn && report.unreachableReported && /flex/.test(report.maskedTag?.display ?? '') && report.maskedTag.gap >= 3 && report.maskedTag.centred && report.toolStepsLayout?.leftDiff === 0 && report.toolStepText === 'Looked at the skills Tomo can use' && report.filesNotice && report.chips?.join('|') === 'file:授業資料 第3回.pdf|image:時間割 前期.png' && report.noticeOnce && report.sentChips?.join('|') === '授業資料 第3回.pdf|時間割 前期.png' && report.promptFiles && report.cards?.join('|') === '要約 test.md|図.png' && report.mdPreview === '要約' && report.imagePreview && report.protocolRefuses && report.pdfViewer && Math.abs(report.toolStepsLayout.topDiff) <= 1 && report.keptUsed?.includes('Used your saved') && report.keptUsed.includes('2026年度 後学期') && report.keptRecord?.head.includes(PACK_CASE.recordLabel) && report.keptRecord.fields === 1 && report.keptRecord.table === '判定結果（詳細）' && report.keptRecord.rows === 1 && report.keptRecord.text?.includes('終了時点') && report.keptAgain && report.keptDeleted && report.moreHidden === 'hidden' && report.chatMenu === 'Rename|Pin|Delete' && report.unpinLabel === 'Unpin' && report.deleteDialog.includes('Renamed chat') && report.chatDeleted && report.packNav === PACK_CASE.nav && report.topicPage?.source.includes('2026年度 後学期') && !report.topicPage.composer && report.topicPage.questions === PACK_CASE.topicQuestions && report.topicAsk?.title === 'New chat' && report.topicAsk.box === PACK_CASE.ask && report.overview?.skills === PACK_CASE.skills && report.overview.questions === PACK_CASE.overviewQuestions) && (REAL || (report.removeDialog && report.generalHatch === 'About you' && report.afterRemove?.pack === null && !report.afterRemove.hatchPending && report.afterRemove.memory.length === 2 && report.afterRemove.memory[1].startsWith('The user skipped'))) && report.banner?.kind === 'app-ready' && report.banner.text.includes('9.9.9') && report.banner.action === 'Restart now' && report.bannerDismissed && report.settingsColumns === 1 && report.workshop && report.approvalSection && report.foreverAsks && report.foreverNotYet && report.foreverPaused && report.pauseNote?.includes('承認を一時停止中') && report.pauseNoteGone && report.packSettings?.section && report.packSettings.mode === 'auto' && report.fallbackSection?.fallback && report.fallbackSection.connections === 1 && !report.leak && Object.keys(report.audit).length === 0
   console.log(ok ? 'E2E OK' : 'E2E FAILED')
   process.exitCode = ok ? 0 : 1
 } catch (e) {

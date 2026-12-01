@@ -10,13 +10,14 @@ import { Card, type CardData } from './Card'
 import { providerLabel } from '../setup/ProviderSheet'
 import { attachmentKind, splitAttachments, type Attachment } from '@shared/attachments'
 import { AttachmentChips, DropOverlay, FilesNotice, FilesOffNote } from './Attachments'
+import { FileCard, FilePreview, openOrPreview, previewKind, type MadeFile, type PreviewItem } from './FileCards'
 
 import { SLOW_STEP_S, mergeSteps, stepGroup, stepText, type ToolStep } from './toolSteps'
 
 export type { ToolStep }
 export type Msg =
   | { role: 'user'; text: string }
-  | { role: 'assistant'; text: string; tools: ToolStep[]; streaming: boolean; cards?: CardData[]; fallback?: { provider: ProviderId; model: string; from: ProviderId }; personalSites?: string[]; keptRecords?: string[] }
+  | { role: 'assistant'; text: string; tools: ToolStep[]; streaming: boolean; cards?: CardData[]; fallback?: { provider: ProviderId; model: string; from: ProviderId }; personalSites?: string[]; keptRecords?: string[]; files?: MadeFile[] }
   | { role: 'error'; text: string }
   | { role: 'stopped' }
 
@@ -34,6 +35,7 @@ export function historyToMessages(rows: HistoryMessage[]): Msg[] {
     if (r.role === 'user') { close(); out.push({ role: 'user', text: r.text }); return }
     const m: Answer = (answer ??= { role: 'assistant', text: '', tools: [], streaming: false })
     if (r.role === 'assistant') { m.text = r.text; return }
+    if (r.name === 'tomo_files') { m.files = [...(m.files ?? []), ...((r.args?.files ?? []) as MadeFile[])]; return }
     if (r.name === 'tomo_card' && r.args && typeof r.args.kind === 'string') {
       m.cards = [...(m.cards ?? []), { kind: r.args.kind, title: r.args.title as string | undefined, data: (r.args.data ?? {}) as Record<string, unknown> }]
     } else m.tools.push({ id: `h${i}`, name: r.name ?? 'tool', done: true, args: r.args })
@@ -100,6 +102,13 @@ export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmaske
       if (target?.role === 'assistant') msgs[at] = { ...target, fallback: info }
       return { ...s, messages: msgs }
     }
+    case 'files': {
+      // after `complete`: the answer of this turn
+      const at = msgs.map((m) => m.role).lastIndexOf('assistant')
+      const target = msgs[at]
+      if (target?.role === 'assistant') msgs[at] = { ...target, files: [...(target.files ?? []), ...e.files] }
+      return { ...s, messages: msgs }
+    }
     case 'error':
       msgs.push({ role: 'error', text: unmask(e.message, values) })
       return { ...s, messages: msgs, busy: false }
@@ -150,6 +159,24 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   const [pending, setPending] = useState<Attachment[] | null>(null)
   const [filesOff, setFilesOff] = useState(false)
   const [dragOver, setDragOver] = useState(false)
+  const [preview, setPreview] = useState<PreviewItem | null>(null)
+  const [fileError, setFileError] = useState<string | null>(null)
+  // the File behind each chip in the box (a picture or a text file is previewed from it before it is sent)
+  const boxFiles = useRef(new Map<string, File>())
+  const previewSent = (path: string | undefined, name: string): boolean => {
+    if (!path || !previewKind(name)) return false
+    setFileError(null)
+    void openOrPreview(path, name).then((p) => p && setPreview(p)).catch((e: unknown) => setFileError(e instanceof Error ? e.message : String(e)))
+    return true
+  }
+  const previewBox = (a: Attachment): boolean => {
+    const f = boxFiles.current.get(a.path)
+    const kind = previewKind(a.name)
+    if (!f || !kind || kind === 'pdf') return false
+    if (kind === 'image') setPreview({ name: a.name, kind, url: URL.createObjectURL(f), size: a.size })
+    else void f.text().then((text) => setPreview({ name: a.name, kind, text: text.slice(0, 200_000), size: a.size }))
+    return true
+  }
   const dragDepth = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
   const add = (list: Attachment[]) => {
@@ -163,8 +190,9 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
     const out: Attachment[] = []
     for (const f of list) {
       const path = window.tomo.pathForFile(f)
-      if (path) out.push({ path, name: f.name, kind: attachmentKind(f.name, f.type), size: f.size })
-      else if (f.type.startsWith('image/')) out.push(await window.tomo.savePasted(new Uint8Array(await f.arrayBuffer()), f.type))
+      const a = path ? { path, name: f.name, kind: attachmentKind(f.name, f.type), size: f.size } as Attachment
+        : f.type.startsWith('image/') ? await window.tomo.savePasted(new Uint8Array(await f.arrayBuffer()), f.type) : null
+      if (a) { boxFiles.current.set(a.path, f); out.push(a) }
     }
     add(out)
   }
@@ -207,6 +235,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
       {dragOver && <DropOverlay />}
       {pending && <FilesNotice onCancel={() => setPending(null)} onContinue={() => { void onFiles({ noticeSeen: true }); setAttached((xs) => [...xs, ...pending]); setPending(null) }} />}
       {filesOff && <FilesOffNote onClose={() => setFilesOff(false)} />}
+      {preview && <FilePreview item={preview} onClose={() => setPreview(null)} />}
       <header className="topbar">
         <div>
           <h1 data-testid="chat-title">{title}</h1>
@@ -243,7 +272,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
           m.role === 'user' ? (
             ((sent) => (
               <div key={i} className="sent-turn">
-                <AttachmentChips items={sent.files} />
+                <AttachmentChips items={sent.files} onOpen={(j) => previewSent(sent.files[j]!.path, sent.files[j]!.name)} />
                 {sent.text && <div className="user-message new-message" data-testid="user-message">{sent.text}</div>}
               </div>
             ))(splitAttachments(unmask(m.text, values)))
@@ -272,6 +301,11 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
                 ))(mergeSteps(m.tools, (t) => `${t.name}|${pick(stepText(t, skillTitles, skillBefore(m.tools, t)), 'en')}`))}
                 {m.text ? <div className="answer-body" data-testid="answer-text"><Markdown text={unmask(m.text, values)} /></div> : m.streaming && !m.cards?.length ? <p className="working-text">{c('Thinking…', '思考中…', '考えています…')}</p> : null}
                 {m.cards?.map((card, j) => <Card key={j} card={card} values={values} />)}
+                {m.files?.length ? (
+                  <div className="file-cards" data-testid="file-cards">
+                    {m.files.map((f) => <FileCard key={f.path} file={f} onPreview={setPreview} />)}
+                  </div>
+                ) : null}
                 {m.personalSites?.length ? ((sites) => (
                   <p className="answer-fallback" data-testid="personal-used">
                     <Icon name="lock" size={12} />
@@ -301,7 +335,8 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
       <div className="composer-wrap">
         {notice}
         <div className={`composer ${busy ? 'lg-busy' : ''}`}>
-          <AttachmentChips items={attached} onRemove={(j) => setAttached((xs) => xs.filter((_, k) => k !== j))} />
+          <AttachmentChips items={attached} onRemove={(j) => setAttached((xs) => xs.filter((_, k) => k !== j))} onOpen={(j) => previewBox(attached[j]!)} />
+          {fileError && <p className="hatch-note error" role="alert">{fileError}</p>}
           <textarea
             data-testid="composer"
             value={message}

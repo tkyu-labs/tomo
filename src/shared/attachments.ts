@@ -26,11 +26,12 @@ export function withAttachments(text: string, attachments: Pick<Attachment, 'pat
   return [text.trim(), ...lines].filter(Boolean).join('\n')
 }
 
-/** The text without the attachment lines, and the attachments named in them (file name only, for chips). */
-export function splitAttachments(prompt: string): { text: string; files: { name: string; kind: 'file' | 'image' }[] } {
-  const files: { name: string; kind: 'file' | 'image' }[] = []
+/** The text without the attachment lines, and the attachments named in them (for chips; documents with their path). */
+export function splitAttachments(prompt: string): { text: string; files: { name: string; kind: 'file' | 'image'; path?: string }[] } {
+  const files: { name: string; kind: 'file' | 'image'; path?: string }[] = []
   const text = prompt.replace(LINE, (_m, kind: 'file' | 'image', ref: string) => {
-    files.push({ kind, name: ref.trim().split(/[\\/]/).pop() ?? ref.trim() })
+    const r = ref.trim()
+    files.push({ kind, name: r.split(/[\\/]/).pop() ?? r, ...(kind === 'file' ? { path: r } : {}) })
     return ''
   }).trim()
   return { text, files }

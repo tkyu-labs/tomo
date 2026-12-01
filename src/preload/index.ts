@@ -66,6 +66,12 @@ const api: TomoApi = {
   savePasted: invoke(IPC.savePasted) as TomoApi['savePasted'],
   // Electron 45: File.path is gone; only the preload can ask for a dropped / chosen file's path
   pathForFile: (file: File) => { try { return webUtils.getPathForFile(file) } catch { return '' } },
+  openFile: invoke(IPC.openFile) as TomoApi['openFile'],
+  revealFile: invoke(IPC.revealFile) as TomoApi['revealFile'],
+  saveFileAs: invoke(IPC.saveFileAs) as TomoApi['saveFileAs'],
+  readTextFile: invoke(IPC.readTextFile) as TomoApi['readTextFile'],
+  previewPdf: invoke(IPC.previewPdf) as TomoApi['previewPdf'],
+  startDrag: (path: string) => ipcRenderer.send(IPC.startDrag, path),
   identities: invoke(IPC.identities) as TomoApi['identities'],
   setIdentity: invoke(IPC.setIdentity) as TomoApi['setIdentity'],
   addPersonal: invoke(IPC.addPersonal) as TomoApi['addPersonal'],

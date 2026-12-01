@@ -54,7 +54,7 @@ afterAll(async () => { await ctl?.stopEngine(); await stub?.close(); removeDir(d
 const turn = async (sessionId: string, text: string, files: { path: string; name: string; kind: 'file' | 'image'; size: number }[] = []) => {
   const before = events.length
   const reqs = stub.requests.length
-  await ctl.send(sessionId, text, undefined, files)
+  await ctl.send(sessionId, text, files)
   const end = Date.now() + 60_000
   while (!events.slice(before).some(([s, e]) => s === sessionId && e.kind === 'complete') && Date.now() < end) await new Promise((r) => setTimeout(r, 100))
   return stub.requests.slice(reqs).map((r) => r.raw).join('\n')
@@ -120,8 +120,8 @@ describe('files in a chat', () => {
     expect(existsSync(shot.path)).toBe(true)
     ctl.setFiles({ allowed: false })
     const id = await ctl.createSession()
-    await expect(ctl.send(id, 'x', undefined, [shot])).rejects.toThrow(/turned off/)
+    await expect(ctl.send(id, 'x', [shot])).rejects.toThrow(/turned off/)
     ctl.setFiles({ allowed: true })
-    await expect(ctl.send(id, 'x', undefined, [{ path: 'relative.pdf', name: 'relative.pdf', kind: 'file', size: 1 }])).rejects.toThrow(/not a file/)
+    await expect(ctl.send(id, 'x', [{ path: 'relative.pdf', name: 'relative.pdf', kind: 'file', size: 1 }])).rejects.toThrow(/not a file/)
   })
 })

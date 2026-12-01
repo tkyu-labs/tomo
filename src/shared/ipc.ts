@@ -286,7 +286,7 @@ export interface TomoApi {
   listSessions(): Promise<SessionRow[]>
   createSession(): Promise<string>
   history(sessionId: string): Promise<HistoryMessage[]>
-  send(sessionId: string, text: string, topic?: string, attachments?: Attachment[]): Promise<void>
+  send(sessionId: string, text: string, attachments?: Attachment[]): Promise<void>
   interrupt(sessionId: string): Promise<void>
   /** Recent chats' menu: rename, pin / unpin, delete (for good: the engine's copy too). */
   renameSession(sessionId: string, title: string): Promise<void>
@@ -356,7 +356,6 @@ export interface TomoApi {
   exportData(): Promise<string | null>
   deleteData(scope: 'chats' | 'everything'): Promise<void>
   setAnswerMode(mode: AnswerMode): Promise<void>
-  exportStudyLog(): Promise<{ path: string; records: number } | null>
   onEngineState(cb: (state: EngineState) => void): () => void
   onEngineProgress(cb: (p: EngineProgress) => void): () => void
   updateStatus(): Promise<UpdateStatus>
@@ -458,7 +457,6 @@ export const IPC = {
   updateEvent: 'tomo:update-event',
   retryEnginePrep: 'tomo:retry-engine-prep',
   setAnswerMode: 'tomo:set-answer-mode',
-  exportStudyLog: 'tomo:export-study-log',
   navigate: 'tomo:navigate',
   setPortablePassword: 'tomo:portable-set-password',
   unlockPortable: 'tomo:portable-unlock',

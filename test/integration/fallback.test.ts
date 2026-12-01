@@ -1,5 +1,5 @@
 // Fallback provider: with a second connection Tomo writes Hermes' fallback_model; when the provider in use fails
-// (429 here), the turn is answered by the fallback, the chat gets a `fallback` event and the study log records it.
+// (429 here), the turn is answered by the fallback, the chat gets a `fallback` event.
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -58,7 +58,7 @@ describe('fallback provider', () => {
     expect(config.model).toMatchObject({ provider: 'custom:endpoint' })
   })
 
-  it('answers through the fallback when the provider in use fails, marks the turn and logs it', async () => {
+  it('answers through the fallback when the provider in use fails, and marks the turn', async () => {
     const sid = await ctl.createSession()
     const before = events.length
     const goodBefore = good.requests.length
@@ -72,8 +72,6 @@ describe('fallback provider', () => {
     expect(failing.requests.length).toBeGreaterThan(0)
     expect(good.requests.length).toBeGreaterThan(goodBefore)
     expect(mine.find((e) => e.kind === 'fallback')).toEqual({ kind: 'fallback', provider: 'gakuen', model: 'stub-model', from: 'custom' })
-    const rec = ctl.study.records().at(-1)!
-    expect(rec).toMatchObject({ fallback: true, model: 'gakuen/stub-model' })
     // never the real name, on either provider
     expect([...good.requests, ...failing.requests].some((r) => /Lin Mei/.test(r.raw))).toBe(false)
   })

@@ -223,7 +223,7 @@ handle(IPC.displayValues, () => controller.displayValues())
 handle(IPC.listSessions, () => controller.listSessions())
 handle(IPC.createSession, () => controller.createSession())
 handle(IPC.history, (id: string) => controller.history(id))
-handle(IPC.send, (id: string, text: string, topic?: string, attachments?: Attachment[]) => controller.send(id, text, topic, attachments ?? []))
+handle(IPC.send, (id: string, text: string, attachments?: Attachment[]) => controller.send(id, text, attachments ?? []))
 handle(IPC.interrupt, (id: string) => controller.interrupt(id))
 handle(IPC.renameSession, (id: string, title: string) => controller.renameSession(id, title))
 handle(IPC.pinSession, (id: string, pinned: boolean) => controller.pinSession(id, pinned))
@@ -279,10 +279,6 @@ handle(IPC.exportData, async () => {
 })
 handle(IPC.deleteData, (scope: 'chats' | 'everything') => controller.deleteData(scope))
 handle(IPC.setAnswerMode, (m: Parameters<AppController['setAnswerMode']>[0]) => controller.setAnswerMode(m))
-handle(IPC.exportStudyLog, async () => {
-  const res = await dialog.showSaveDialog(win!, { defaultPath: 'tomo-study-log.jsonl' })
-  return res.canceled || !res.filePath ? null : { path: res.filePath, records: controller.exportStudyLog(res.filePath) }
-})
 
 /**
  * No menu bar (UI decision: no menu for now). Windows / Linux: none at all — editing shortcuts still work in text

@@ -130,7 +130,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   topicId?: string
   pack?: PackSummary
   values: Record<string, string>
-  onSend: (text: string, topic?: string, attachments?: Attachment[]) => void
+  onSend: (text: string, attachments?: Attachment[]) => void
   onStop: () => void
   modelLabel: string
   onOpenModel: () => void
@@ -148,7 +148,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   const { locale } = useLocale()
   const [message, setMessage] = useState(draft ?? '')
   const scrollRef = useRef<HTMLDivElement>(null)
-  // a chat opened from a pack page is a plain new chat (the topic only goes to the study log)
+  // a chat opened from a pack page is a plain new chat
   const topic = draft === undefined ? pack?.manifest.ui?.quick_topics?.find((q) => q.id === topicId) : undefined
   const busy = session?.busy ?? false
   const status = useEngineStatus(engine)
@@ -256,7 +256,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
     setMessage('')
     const list = attached
     setAttached([])
-    onSend(text, topicId, list)
+    onSend(text, list)
   }
 
   const providerName = (id: ProviderId) => (id === 'custom' ? c('Custom endpoint', '自定义接口', 'カスタムエンドポイント') : providerLabel(id))

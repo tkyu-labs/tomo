@@ -123,7 +123,7 @@ export function App() {
     document.title = t ? `${t}${sep}${APP_NAME}` : APP_NAME
   }, [current?.title])
 
-  const send = async (text: string, topic?: string, attachments: Attachment[] = []) => {
+  const send = async (text: string, attachments: Attachment[] = []) => {
     let id = view.kind === 'chat' ? view.sessionId : undefined
     if (!id) {
       id = await window.tomo.createSession()
@@ -136,7 +136,7 @@ export function App() {
       return { ...all, [sid]: { ...s, busy: true, messages: [...s.messages, { role: 'user', text: withAttachments(text, attachments) }, { role: 'assistant', text: '', tools: [], streaming: true }] } }
     })
     try {
-      await window.tomo.send(sid, text, topic, attachments)
+      await window.tomo.send(sid, text, attachments)
       loadRows()
     } catch (e) {
       setSessions((all) => ({ ...all, [sid]: { ...all[sid]!, busy: false, messages: [...all[sid]!.messages, { role: 'error', text: e instanceof Error ? e.message : String(e) }] } }))
@@ -268,7 +268,7 @@ export function App() {
                 pack={state.pack}
                 engine={state.engine}
                 values={values}
-                onSend={(t, topic, files) => void send(t, topic, files)}
+                onSend={(t, files) => void send(t, files)}
                 onStop={() => view.sessionId && void window.tomo.interrupt(view.sessionId)}
                 modelLabel={state.provider?.model ?? ''}
                 onOpenModel={() => setView({ kind: 'model' })}

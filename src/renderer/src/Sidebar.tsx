@@ -5,7 +5,7 @@ import { useCopy, useLocale } from './i18n'
 import { Icon, isIconName } from './ui/Icon'
 
 // chat: `draft` (+ `n`, so each one is a new chat) is a question from a pack page put into the message box;
-// `topicId` says which quick topic it came from (study log)
+// `topicId` says which quick topic it came from (its greeting)
 export type View = { kind: 'chat'; sessionId?: string; topicId?: string; draft?: string; n?: number } | { kind: 'settings' } | { kind: 'model' } | { kind: 'memory' }
   | { kind: 'overview' } | { kind: 'topic'; topicId: string }
 

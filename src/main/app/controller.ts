@@ -36,7 +36,6 @@ import { ChatFiles, changedFiles, inside, snapshotWorkshop, type Snapshot } from
 import { browserCacheParts, removeAll, runtimeCacheParts, storageInfo, workshopParts, type StorageInfo } from './storage'
 import { withRetry } from '../net/sources'
 import { UsageMeter, type UsageSummary } from './usage'
-import { StudyLog } from './study-log'
 import type { EngineInstaller } from '../engine/installer'
 import { ChatGptLogin, type LoginEvent } from './chatgpt-login'
 import { listProviderModels } from './provider-check'
@@ -62,7 +61,7 @@ export interface ControllerOptions {
   baseEnv: Record<string, string | undefined>
   /** GakuenAI relay URL (index.ts: GAKUEN_URL or the default) */
   gakuenUrl?: string
-  /** Recorded in the study log. */
+  /** Tomo's version (pack compatibility, the update note). */
   appVersion?: string
   /** The OS language: the UI language until the student picks one. */
   systemLocale?: () => Lang
@@ -155,7 +154,6 @@ export class AppController {
   private readonly turnCounts = new Map<string, number>()
   private readonly turnWorkshop = new Map<string, { turn: number; before: Snapshot }>()
   private requestSeq = 0
-  readonly study: StudyLog
   /** GakuenAI spend estimate (usage.json + a daily OpenRouter price cache in Tomo's folder) */
   readonly usage: UsageMeter
   readonly packUpdater: PackUpdater
@@ -166,12 +164,6 @@ export class AppController {
     mkdirSync(opts.paths.data, { recursive: true })
     this.settings = new SettingsFile(join(opts.paths.data, 'settings.json'), opts.systemLocale)
     this.secrets = new SecretStore(opts.paths.secretStore, opts.encryptor)
-    let participant = this.settings.read().participantId
-    if (!participant) {
-      participant = StudyLog.newParticipantId()
-      const id = participant
-      this.settings.update((s) => { s.participantId = id })
-    }
     // the engine is prepared in the background from the first screen on
     if (opts.engine && !opts.engine.installed()) void this.prepareEngine().catch(() => undefined)
     this.packUpdater = new PackUpdater({
@@ -184,10 +176,6 @@ export class AppController {
       ...opts.packUpdates,
     })
     this.usage = new UsageMeter(opts.paths.data)
-    this.study = new StudyLog(join(opts.paths.data, 'study', 'log.jsonl'), participant, () => {
-      const s = this.settings.read()
-      return { mode: s.answerMode, pack: s.packId ?? null, appVersion: opts.appVersion, model: s.provider ? `${s.provider.id}/${s.provider.model}` : null }
-    })
   }
 
   // ------------------------------------------------------------------ state
@@ -358,10 +346,6 @@ export class AppController {
   setAnswerMode(mode: AnswerMode): void {
     this.settings.update((s) => { s.answerMode = mode })
     writeAnswerMode(this.opts.paths.hermesHome, mode)
-  }
-
-  exportStudyLog(target: string): number {
-    return this.study.export(target)
   }
 
   // ------------------------------------------------------------------ first run
@@ -836,7 +820,6 @@ export class AppController {
       const fb = fallbackOf(s)
       if (/Model fallback:/.test(text) && fb && s.provider) {
         const ev: ChatEvent = { kind: 'fallback', provider: fb.id, model: fb.model, from: s.provider.id }
-        this.study.event(raw.session_id, ev)
         this.opts.emit.chat(raw.session_id, ev)
       }
       return
@@ -848,7 +831,6 @@ export class AppController {
       this.runningTurns.delete(raw.session_id)
       if (this.reloadPending && this.runningTurns.size === 0) setTimeout(() => void this.reloadEngineWhenIdle(), 500)
     }
-    this.study.event(raw.session_id, ev)
     this.opts.emit.chat(raw.session_id, ev)
     if (ev.kind === 'complete' || ev.kind === 'error') this.reportMadeFiles(raw.session_id)
   }
@@ -1194,7 +1176,7 @@ export class AppController {
     return this.runningTurns.size > 0 && this.hermes?.state === 'ready'
   }
 
-  async send(sessionId: string, text: string, topic?: string, attachments: Attachment[] = []): Promise<void> {
+  async send(sessionId: string, text: string, attachments: Attachment[] = []): Promise<void> {
     const files = checkAttachments(attachments, this.settings.read().filesAllowed !== false)
     this.chatFiles.addAdded(sessionId, files.map((f) => f.path))
     // which question of the chat this is, and the workshop before it (its new files become cards afterwards)
@@ -1203,7 +1185,6 @@ export class AppController {
     this.turnCounts.set(sessionId, turn)
     this.turnWorkshop.set(sessionId, { turn, before: snapshotWorkshop(this.opts.paths.workshop) })
     this.runningTurns.add(sessionId)
-    this.study.turnStarted(sessionId, topic ?? null)
     try {
       await this.withSession(sessionId, async (id) => {
         // pictures go to the model as pixels with the next turn; Hermes writes their path into the message after Tomo

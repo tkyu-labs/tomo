@@ -4,7 +4,7 @@
 // recorded as an older Hermes.
 // Usage: TOMO_E2E_APP=<packaged Tomo binary> node test/e2e/migration.mjs
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { launchApp } from './cdp.mjs'
@@ -35,6 +35,9 @@ const engine = join(data, 'engine')
 const marker = JSON.parse(readFileSync(join(engine, 'installed.json'), 'utf8'))
 renameSync(join(engine, marker.dir), join(engine, 'oldengine'))
 writeFileSync(join(engine, 'installed.json'), JSON.stringify({ ...marker, commit: '0'.repeat(40), tag: 'v0.0.0-test', dir: 'oldengine' }))
+// and the working folder of Tomo before 0.4.0 (<data>/downloads), with a file in it: it moves into the workshop
+mkdirSync(join(data, 'downloads'), { recursive: true })
+writeFileSync(join(data, 'downloads', '学年暦 0.3.pdf'), 'pdf from 0.3')
 
 const stub = await startStubModel({ port: STUB_PORT })
 let app
@@ -55,6 +58,7 @@ try {
   report.states = [...seen]
   await app.waitFor(`window.tomo.getState().then((s) => s.engine.state === 'ready' && !s.migration.active)`, 120000)
   report.chatAfter = await app.evaluate(`!!document.querySelector('[data-testid=sidebar]')`)
+  report.downloadsMoved = existsSync(join(data, 'workshop', 'downloads', '学年暦 0.3.pdf')) && !existsSync(join(data, 'downloads'))
   const now = JSON.parse(readFileSync(join(engine, 'installed.json'), 'utf8'))
   report.newEngine = now.dir !== 'oldengine' && now.commit !== '0'.repeat(40) && !now.previous
   report.oldDeletedRightAway = !existsSync(join(engine, 'oldengine'))
@@ -75,6 +79,6 @@ try {
   if (!reuse) removeDir(data)
 }
 console.log(JSON.stringify(report, null, 2))
-const ok = report.setup === 'E2E OK' && report.screen && !report.error && report.chatAfter && report.newEngine && report.oldDeleted && !!report.versionsShown && (report.oldDeletedRightAway || (report.staleRecorded && report.noMigrationAgain))
+const ok = report.setup === 'E2E OK' && report.screen && !report.error && report.chatAfter && report.downloadsMoved && report.newEngine && report.oldDeleted && !!report.versionsShown && (report.oldDeletedRightAway || (report.staleRecorded && report.noMigrationAgain))
 console.log(ok ? 'MIGRATION OK' : 'MIGRATION FAILED')
 process.exitCode = ok ? 0 : 1

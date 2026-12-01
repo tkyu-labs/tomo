@@ -26,8 +26,12 @@ export interface HermesEnvInput {
   browser?: { executablePath?: string; profileDir?: string }
   /** Folders put first on PATH (agent-browser, which Tomo installs itself). */
   pathPrefix?: string[]
-  /** Folders pack skills use from the terminal: downloads (Tomo's scratch folder) and documents the student kept. */
-  folders?: { downloads?: string; documents?: string }
+  /** Tomo's workshop (the agent's working folder: results for the student) and its downloads folder (school files
+   * fetched to read, intermediate files). Older packs know the workshop as TOMO_DOCUMENTS. */
+  folders?: { workshop?: string; downloads?: string }
+  /** Where uv keeps the Pythons it downloads for the terminal (skill venvs point at them): never inside the cache
+   * folder, which Settings → Storage can clear. Default `<cacheDir>/python` (before 0.4.0). */
+  pythonInstallDir?: string
   /** The engine's own Python: pack skills run their bundled scripts with it (`TOMO_PYTHON`; students rarely have one). */
   python?: string
 }
@@ -45,7 +49,7 @@ export function buildHermesEnv(input: HermesEnvInput): Record<string, string> {
     HERMES_GATEWAY_LOCK_DIR: join(input.hermesHome, 'locks'),
     npm_config_cache: join(input.cacheDir, 'npm'),
     UV_CACHE_DIR: join(input.cacheDir, 'uv'),
-    UV_PYTHON_INSTALL_DIR: join(input.cacheDir, 'python'),
+    UV_PYTHON_INSTALL_DIR: input.pythonInstallDir ?? join(input.cacheDir, 'python'),
     NODE_COMPILE_CACHE: join(input.cacheDir, 'node-compile'),
     // Tools Hermes probes (gh for Copilot detection, git, npm, …) follow XDG / GH_CONFIG_DIR: keep their state in
     // Tomo's folder and hide the user's own GitHub CLI login from the agent (hermes_cli/copilot_auth.py:80-120).
@@ -66,14 +70,21 @@ export function buildHermesEnv(input: HermesEnvInput): Record<string, string> {
     if (!/^[A-Z_][A-Z0-9_]*$/.test(name)) throw new Error(`invalid key variable name: ${name}`)
     env[name] = value
   }
-  if (input.folders?.downloads) env.TOMO_DOWNLOADS = input.folders.downloads
+  if (input.folders?.downloads) {
+    env.TOMO_DOWNLOADS = input.folders.downloads
+    try { mkdirSync(input.folders.downloads, { recursive: true }) } catch { /* created by the first download */ }
+  }
   // The agent's working folder (terminal commands, and where Hermes looks for project files such as AGENTS.md): Tomo's
-  // scratch folder, never the folder Hermes was started in (its own source tree, with its contributor AGENTS.md, or —
-  // in development — inside Tomo's repository). Hermes honours only an existing folder.
-  const work = input.folders?.downloads ?? join(input.hermesHome, 'work')
+  // workshop, never the folder Hermes was started in (its own source tree, with its contributor AGENTS.md, or — in
+  // development — inside Tomo's repository). Hermes honours only an existing folder.
+  const work = input.folders?.workshop ?? input.folders?.downloads ?? join(input.hermesHome, 'work')
   try { mkdirSync(work, { recursive: true }) } catch { /* Hermes then falls back to its launch folder */ }
   env.TERMINAL_CWD = work
-  if (input.folders?.documents) env.TOMO_DOCUMENTS = input.folders.documents
+  // packs written for Tomo before 0.4.0 save the files a student keeps into TOMO_DOCUMENTS: the workshop now
+  if (input.folders?.workshop) {
+    env.TOMO_DOCUMENTS = input.folders.workshop
+    env.TOMO_WORKSHOP = input.folders.workshop // tomo-privacy: writes stay inside it
+  }
   if (input.python) env.TOMO_PYTHON = input.python
   if (input.privatePayload !== undefined) env.TOMO_PRIVATE = input.privatePayload
   return env

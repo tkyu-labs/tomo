@@ -54,7 +54,7 @@ const turn = async (sessionId: string, text: string) => {
 }
 /** A folder in the agent's working folder, removed with a command Hermes flags ("recursive delete"). */
 const probe = (name: string) => {
-  const p = join(dir, 'data', 'downloads', name)
+  const p = join(dir, 'data', 'workshop', name) // the agent's working folder
   mkdirSync(join(p, 'inside'), { recursive: true })
   return { p, cmd: `TOOL:terminal ARGS:${JSON.stringify({ command: `rm -rf ${name}` })}` }
 }
@@ -108,8 +108,8 @@ describe('approvals', () => {
     await ctl.setApprovalMode('smart')
     expect(ctl.getState().approvals.mode).toBe('smart')
     const { readFileSync } = await import('node:fs')
-    expect(readFileSync(join(dir, 'data', 'hermes', 'config.yaml'), 'utf8')).toMatch(/approvals:\n\s+mode: smart/)
+    expect(readFileSync(join(dir, 'data', 'hermes', 'config.yaml'), 'utf8')).toMatch(/approvals:\s+mode: smart/)
     await ctl.setApprovalMode('manual')
-    expect(readFileSync(join(dir, 'data', 'hermes', 'config.yaml'), 'utf8')).toMatch(/approvals:\n\s+mode: manual/)
+    expect(readFileSync(join(dir, 'data', 'hermes', 'config.yaml'), 'utf8')).toMatch(/approvals:\s+mode: manual/)
   })
 })

@@ -68,7 +68,7 @@ for (const suite of suites) {
         remotePacks: async () => PACKS, // the packs as they are in the working copy
         pluginsDir: join(repoRoot, 'plugins'), runtimeDir: devToolsDir(repoRoot),
         baseEnv: { PATH: process.env.PATH, HOME: join(dir, 'home'), TMPDIR: process.env.TMPDIR, SystemRoot: process.env.SystemRoot },
-        documentsDir: join(dir, 'Documents', 'Tomo'), gakuenUrl: process.env.GAKUEN_API_GATEWAY || GAKUEN_URL,
+        gakuenUrl: process.env.GAKUEN_API_GATEWAY || GAKUEN_URL,
         emit: { chat: (s, e) => events.push([s, e]), request: (r) => ctl.respond(r.id, { choice: 'deny' }), setupTask: () => {}, engineState: () => {} },
       })
       ctl.connectProvider({ id: 'gakuen', model: process.env.TOMO_MODEL ?? 'gpt-6-luna', baseUrl: process.env.GAKUEN_API_GATEWAY || GAKUEN_URL }, process.env.GAKUEN_API_KEY!)

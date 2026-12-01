@@ -37,7 +37,6 @@ describe.skipIf(!NET)('school-info tool chain', () => {
       pluginsDir: join(repoRoot, 'plugins'),
       runtimeDir: devToolsDir(repoRoot),
       baseEnv: { PATH: process.env.PATH, HOME: join(dir, 'home'), TMPDIR: process.env.TMPDIR, SystemRoot: process.env.SystemRoot, USERPROFILE: join(dir, 'home') },
-      documentsDir: join(dir, 'Documents', 'Tomo'),
       emit: { chat: (s, e) => events.push([s, e]), request: (r) => { requests.push(r); ctl.respond(r.id, { approved: false }) }, setupTask: () => {}, engineState: () => {} },
     })
     ctl.connectProvider({ id: 'custom', model: 'stub-model', baseUrl: stub.url }, 'stub-key')
@@ -49,8 +48,8 @@ describe.skipIf(!NET)('school-info tool chain', () => {
   afterAll(async () => { await ctl?.stopEngine(); await stub?.close(); removeDir(dir) })
 
   it('searches the school site, downloads and reads the calendar PDF and keeps it, without asking', async () => {
-    const downloaded = join(dir, 'data', 'downloads', 'schedule2026_AB.pdf')
-    const kept = join(dir, 'Documents', 'Tomo', 'shonan-it', 'R8学年暦_学部.pdf')
+    const downloaded = join(dir, 'data', 'workshop', 'downloads', 'schedule2026_AB.pdf')
+    const kept = join(dir, 'data', 'workshop', 'shonan-it', 'R8学年暦_学部.pdf') // TOMO_DOCUMENTS = the workshop since 0.4.0
     stub.script.push(
       { tool: 'web_search', args: { query: '学年暦 site:shonan-it.ac.jp' } },
       { tool: 'terminal', args: { command: `mkdir -p "$TOMO_DOWNLOADS" && curl -fsSL --max-time 60 -o "$TOMO_DOWNLOADS/schedule2026_AB.pdf" "${PDF}" && echo "$TOMO_DOWNLOADS/schedule2026_AB.pdf"` } },

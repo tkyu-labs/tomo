@@ -25,6 +25,8 @@ export interface TomoPaths {
   data: string
   hermesHome: string
   browserProfile: string
+  /** Tomo's workshop: the agent's working folder (results for the student, pasted screenshots); downloads inside. */
+  workshop: string
   secretStore: string
   logs: string
 }
@@ -34,6 +36,7 @@ export function tomoPaths(dataDir: string): TomoPaths {
     data: dataDir,
     hermesHome: join(dataDir, 'hermes'),
     browserProfile: join(dataDir, 'browser-profile'),
+    workshop: join(dataDir, 'workshop'),
     secretStore: join(dataDir, 'secrets.bin'),
     logs: join(dataDir, 'logs'),
   }

@@ -30,6 +30,7 @@ import { PROVIDER_KEY_ENV, providerConfig } from '../setup/providers'
 import { agentBrowserDir, installAgentBrowser } from '../engine/agent-browser'
 import { HERMES_PIN } from '../engine/pin'
 import { SettingsFile, type Settings } from './settings'
+import { moveDownloadsIntoWorkshop } from './workshop'
 import { withRetry } from '../net/sources'
 import { UsageMeter, type UsageSummary } from './usage'
 import { StudyLog } from './study-log'
@@ -60,8 +61,6 @@ export interface ControllerOptions {
   gakuenUrl?: string
   /** Recorded in the study log. */
   appVersion?: string
-  /** "Documents/Tomo": files the student asked Tomo to keep (school PDFs, …). Default `<data>/documents`. */
-  documentsDir?: string
   /** The OS language: the UI language until the student picks one. */
   systemLocale?: () => Lang
   /** UI sinks */
@@ -632,6 +631,7 @@ export class AppController {
       }
     }
     this.opts.engine?.cleanupStale() // old engine folders a previous switch could not delete
+    moveDownloadsIntoWorkshop(this.opts.paths.data) // 0.4.0: <data>/downloads → workshop/downloads (once)
     const moved = evacuateDotenv(this.opts.paths.hermesHome)
     if (Object.keys(moved).length) this.secrets.update((d) => { Object.assign(d.keys, moved) })
     const secrets = this.secrets.read()
@@ -652,7 +652,8 @@ export class AppController {
         { key: this.recordsKey.toString('base64'), file: this.recordsFile() }),
       browser: { executablePath: browsers[0]?.path, profileDir: this.opts.paths.browserProfile },
       pathPrefix: [agentBrowserDir(this.runtimeDir())],
-      folders: { downloads: join(this.opts.paths.data, 'downloads'), documents: this.opts.documentsDir ?? join(this.opts.paths.data, 'documents') },
+      folders: { workshop: this.opts.paths.workshop, downloads: join(this.opts.paths.workshop, 'downloads') },
+      pythonInstallDir: join(this.opts.paths.data, 'python'),
       python: this.runtime().python,
     })
     if (this.hermes && restart) await this.hermes.stopAndWait()

@@ -51,8 +51,6 @@ const uvBinary = join(isDev ? join(appRoot, 'build', 'uv') : join(process.resour
 const controller = new AppController({
   paths,
   systemLocale: () => localeFromTag(app.getPreferredSystemLanguages()[0]),
-  // portable: kept documents travel with the folder
-  documentsDir: portable ? join(portable, 'Documents') : join(app.getPath('documents'), 'Tomo'),
   portableKey,
   // development: one engine and tool folder in .dev/tomo-data, also when a test points TOMO_DATA_DIR elsewhere
   engine: new EngineInstaller({ dataDir: paths.data, engineDir: isDev ? devEngineDir(appRoot) : undefined, toolsDir: isDev ? devToolsDir(appRoot) : undefined, hermesHome: paths.hermesHome, uv: uvBinary, baseEnv: process.env }),

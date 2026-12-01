@@ -50,18 +50,8 @@ export function DropOverlay() {
   )
 }
 
-export function FilesOffNote({ onClose }: { onClose: () => void }) {
-  const c = useCopy()
-  return (
-    <div className="toast-bar" role="status" data-testid="files-off">
-      <Icon name="info" size={15} />
-      <span>{c('Files and images are turned off (Settings → Privacy).', '文件和图片功能已关闭（设置 → 隐私）。', 'ファイルと画像はオフになっています（設定 → プライバシー）。')}</span>
-      <button className="toast-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
-    </div>
-  )
-}
-
-/** Before the first file or picture: what Tomo hides and what it cannot. Asked once per computer. */
+/** Before the first file or picture while files are off: what Tomo hides and what it cannot. Continuing turns files
+ * on (Settings → Privacy), so it is not asked again. */
 export function FilesNotice({ onCancel, onContinue }: { onCancel: () => void; onContinue: () => void }) {
   const c = useCopy()
   const okRef = useRef<HTMLButtonElement>(null)
@@ -76,10 +66,10 @@ export function FilesNotice({ onCancel, onContinue }: { onCancel: () => void; on
           <li><strong>{c('Images are sent to the AI as they are.', '图片会原样发给 AI。', '画像はそのまま AI に送られます。')}</strong> {c('Tomo cannot hide anything in a picture (a student ID card or a screenshot of your grades, for example).', 'Tomo 无法遮挡图片里的任何内容（例如学生证或成绩截图）。', '画像の中の情報（学生証や成績のスクリーンショットなど）は隠せません。')}</li>
           <li>{c('Other personal details in a file (address, phone number, grades) are sent as they are too.', '文件里的其他个人信息（地址、电话、成绩）也会原样发送。', 'ファイル内のそのほかの個人情報（住所、電話番号、成績）もそのまま送られます。')}</li>
         </ul>
-        <p className="modal-intro">{c("Remove or cover what you don't want to share before you send it. Tomo asks this only once; you can turn files off in Settings → Privacy.", '不想分享的内容，请在发送前自己删掉或遮住。只问这一次，可以在设置 → 隐私里关闭文件功能。', '共有したくない部分は、送る前に削除するか隠してください。確認はこの一度だけで、設定 → プライバシーでファイル機能をオフにできます。')}</p>
+        <p className="modal-intro">{c("Remove or cover what you don't want to share before you send it. Continuing turns on files and images; Tomo won't ask again (turn them off in Settings → Privacy).", '不想分享的内容，请在发送前自己删掉或遮住。继续就会开启文件和图片功能，之后不再询问（可在设置 → 隐私里关闭）。', '共有したくない部分は、送る前に削除するか隠してください。続けるとファイルと画像の機能がオンになり、次からは確認しません（設定 → プライバシーでオフにできます）。')}</p>
         <div className="modal-actions approval-actions">
           <button className="secondary" onClick={onCancel}>{c('Cancel', '取消', 'キャンセル')}</button>
-          <button className="primary" ref={okRef} data-testid="files-notice-ok" onClick={onContinue}>{c('I understand, continue', '明白了，继续', 'わかりました、続ける')}</button>
+          <button className="primary" ref={okRef} data-testid="files-notice-ok" onClick={onContinue}>{c('Turn on and continue', '开启并继续', 'オンにして続ける')}</button>
         </div>
       </div>
     </div>

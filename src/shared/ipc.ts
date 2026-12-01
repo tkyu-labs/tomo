@@ -178,7 +178,7 @@ export interface AppState {
   /** Settings → Approvals: how flagged steps are decided, and a pause (Tomo answers Hermes' approvals itself). */
   approvals: { mode: ApprovalMode; pausedUntil: ApprovalPause }
   /** Settings → Privacy: files and images in chats (on by default) and whether the one-time notice was accepted. */
-  files: { allowed: boolean; noticeSeen: boolean }
+  files: { allowed: boolean }
   /** Windows portable build: the secret store is protected by the student's password, entered at every start. */
   portable: { enabled: boolean; hasPassword: boolean; unlocked: boolean }
 }
@@ -330,7 +330,7 @@ export interface TomoApi {
   /** Pause approvals for one of APPROVAL_PAUSE_CHOICES, or turn them on again (null). */
   pauseApprovals(minutes: number | 'forever' | null): Promise<void>
   /** Settings → Privacy: files and images on / off; the one-time notice accepted. */
-  setFiles(change: { allowed?: boolean; noticeSeen?: boolean }): Promise<void>
+  setFiles(change: { allowed: boolean }): Promise<void>
   /** A pasted screenshot (no file of its own): kept in the workshop (pasted/), returned as an attachment. */
   savePasted(bytes: Uint8Array, mime: string): Promise<Attachment>
   /** The path of a dropped or chosen file (preload: webUtils.getPathForFile); '' when it has none. */

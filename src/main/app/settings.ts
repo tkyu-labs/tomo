@@ -37,10 +37,8 @@ export interface Settings {
   approvalMode?: ApprovalMode
   /** Approvals paused: the controller answers Hermes' approval requests with "once" until then (never tomo-privacy's). */
   approvalPausedUntil?: ApprovalPause
-  /** Settings → Privacy: files and images in chats (default on). */
+  /** Files and images in chats: off until the student allows them (the notice at the first file, or Settings → Privacy). */
   filesAllowed?: boolean
-  /** The one-time notice about files and images (what is and is not hidden) was accepted. */
-  filesNoticeSeen?: boolean
   /** Cache folders a clear could not delete (a file still open): deleted at the next start, before the engine runs. */
   pendingClear?: string[]
 }

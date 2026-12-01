@@ -216,7 +216,7 @@ export class AppController {
       hatchPending: !!s.hatchPending,
       browserIdleMinutes: s.browserIdleMinutes ?? 2,
       approvals: { mode: s.approvalMode ?? 'manual', pausedUntil: activePause(s.approvalPausedUntil) },
-      files: { allowed: s.filesAllowed !== false, noticeSeen: !!s.filesNoticeSeen },
+      files: { allowed: s.filesAllowed === true },
       personalConsent: pack?.manifest.permissions.personal_origins?.length ? personalConsent(pack, s.answers, s.personalConsent) : null,
       migration: this.migration,
       portable: this.opts.portableKey ? { enabled: true, hasPassword: this.opts.portableKey.hasPassword(), unlocked: this.opts.portableKey.unlocked() } : { enabled: false, hasPassword: false, unlocked: true },
@@ -254,12 +254,9 @@ export class AppController {
     this.settings.update((s) => { s.approvalPausedUntil = minutes === null ? null : minutes === 'forever' ? 'forever' : now + minutes * 60_000 })
   }
 
-  /** Settings → Privacy: files and images on / off; the one-time notice accepted. */
-  setFiles(change: { allowed?: boolean; noticeSeen?: boolean }): void {
-    this.settings.update((s) => {
-      if (typeof change.allowed === 'boolean') s.filesAllowed = change.allowed
-      if (change.noticeSeen === true) s.filesNoticeSeen = true
-    })
+  /** Files and images on / off: off until the student allows them (the notice at the first file, or Settings → Privacy). */
+  setFiles(change: { allowed: boolean }): void {
+    this.settings.update((s) => { s.filesAllowed = change.allowed === true })
   }
 
   // ------------------------------------------------------------------ slash commands
@@ -326,6 +323,7 @@ export class AppController {
 
   /** A pasted screenshot has no file: it is kept in the workshop (pasted/) so the agent can look at it. */
   savePasted(bytes: Uint8Array, mime: string): Attachment {
+    if (this.settings.read().filesAllowed !== true) throw new Error('Files and images are turned off (Settings → Privacy).')
     const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' }[mime]
     if (!ext) throw new Error(`not a picture: ${mime}`)
     if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error('the picture is too large')
@@ -1177,7 +1175,7 @@ export class AppController {
   }
 
   async send(sessionId: string, text: string, attachments: Attachment[] = []): Promise<void> {
-    const files = checkAttachments(attachments, this.settings.read().filesAllowed !== false)
+    const files = checkAttachments(attachments, this.settings.read().filesAllowed === true)
     this.chatFiles.addAdded(sessionId, files.map((f) => f.path))
     // which question of the chat this is, and the workshop before it (its new files become cards afterwards)
     if (!this.turnCounts.has(sessionId)) await this.history(sessionId).catch(() => this.turnCounts.set(sessionId, 0))

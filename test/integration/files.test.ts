@@ -48,6 +48,10 @@ beforeAll(async () => {
   ctl.selectPack('example-u')
   expect(await ctl.finishSetup({ full_name: { name: 'Lin Mei', furigana: 'リン メイ' }, student_number: '23B0001', faculty: 'B', year: 3 })).toEqual({ ok: true })
   ctl.completeSetup()
+  // off until the student allows them: nothing is accepted or saved before that
+  expect(ctl.getState().files.allowed).toBe(false)
+  expect(() => ctl.savePasted(new Uint8Array(PNG), 'image/png')).toThrow(/turned off/)
+  ctl.setFiles({ allowed: true })
 }, 240_000)
 afterAll(async () => { await ctl?.stopEngine(); await stub?.close(); removeDir(dir) })
 

@@ -9,7 +9,7 @@ import { Markdown } from './Markdown'
 import { Card, type CardData } from './Card'
 import { providerLabel } from '../setup/ProviderSheet'
 import { attachmentKind, splitAttachments, type Attachment } from '@shared/attachments'
-import { AttachmentChips, DropOverlay, FilesNotice, FilesOffNote } from './Attachments'
+import { AttachmentChips, DropOverlay, FilesNotice } from './Attachments'
 import { FileCard, FilePreview, openOrPreview, previewKind, type MadeFile, type PreviewItem } from './FileCards'
 import { SlashMenu, matchSlash, slashEntries, slashQuery, splitSkillMessage, type SlashEntry } from './Slash'
 
@@ -138,7 +138,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   notice?: ReactNode
   /** Settings → Privacy: files and images allowed, and the one-time notice accepted */
   files: AppState['files']
-  onFiles: (change: { allowed?: boolean; noticeSeen?: boolean }) => Promise<unknown>
+  onFiles: (change: { allowed: boolean }) => Promise<unknown>
   /** the slash menu's commands (allowlist in main): a pack skill with a question, or retry / undo / compress / steer */
   onCommand: (name: string, arg: string, skillTitle?: string) => Promise<{ kind: 'sent' | 'prefill' | 'note'; text?: string }>
   /** a note in the chat (what a command did, or why it could not) */
@@ -162,8 +162,8 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
 
   // files: drop on the chat, paste into the box, or the paperclip; the first time a notice says what is not hidden
   const [attached, setAttached] = useState<Attachment[]>([])
-  const [pending, setPending] = useState<Attachment[] | null>(null)
-  const [filesOff, setFilesOff] = useState(false)
+  // files waiting for the notice while files and images are off (nothing is read or saved before the student allows it)
+  const [pending, setPending] = useState<File[] | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const [preview, setPreview] = useState<PreviewItem | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
@@ -187,12 +187,15 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   const fileInput = useRef<HTMLInputElement>(null)
   const add = (list: Attachment[]) => {
     if (!list.length) return
-    if (!files.allowed) { setFilesOff(true); return }
-    if (!files.noticeSeen) { setPending(list); return }
     setAttached((xs) => [...xs, ...list])
   }
   // a file from the computer (dropped, chosen or copied) is used where it is; a pasted picture is kept in the workshop
   const fromFiles = async (list: File[]) => {
+    if (!list.length) return
+    if (!files.allowed) { setPending(list); return }
+    await addFiles(list)
+  }
+  const addFiles = async (list: File[]) => {
     const out: Attachment[] = []
     for (const f of list) {
       const path = window.tomo.pathForFile(f)
@@ -285,8 +288,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
       }}
     >
       {dragOver && <DropOverlay />}
-      {pending && <FilesNotice onCancel={() => setPending(null)} onContinue={() => { void onFiles({ noticeSeen: true }); setAttached((xs) => [...xs, ...pending]); setPending(null) }} />}
-      {filesOff && <FilesOffNote onClose={() => setFilesOff(false)} />}
+      {pending && <FilesNotice onCancel={() => setPending(null)} onContinue={() => { const list = pending; setPending(null); void onFiles({ allowed: true }).then(() => addFiles(list)).catch((e: unknown) => setFileError(e instanceof Error ? e.message : String(e))) }} />}
       {preview && <FilePreview item={preview} onClose={() => setPreview(null)} />}
       <header className="topbar">
         <div>

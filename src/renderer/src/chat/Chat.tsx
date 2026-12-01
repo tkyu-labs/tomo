@@ -11,12 +11,14 @@ import { providerLabel } from '../setup/ProviderSheet'
 import { attachmentKind, splitAttachments, type Attachment } from '@shared/attachments'
 import { AttachmentChips, DropOverlay, FilesNotice, FilesOffNote } from './Attachments'
 import { FileCard, FilePreview, openOrPreview, previewKind, type MadeFile, type PreviewItem } from './FileCards'
+import { SlashMenu, matchSlash, slashEntries, slashQuery, splitSkillMessage, type SlashEntry } from './Slash'
 
 import { SLOW_STEP_S, mergeSteps, stepGroup, stepText, type ToolStep } from './toolSteps'
 
 export type { ToolStep }
 export type Msg =
-  | { role: 'user'; text: string }
+  | { role: 'user'; text: string; skill?: string }
+  | { role: 'note'; text: string }
   | { role: 'assistant'; text: string; tools: ToolStep[]; streaming: boolean; cards?: CardData[]; fallback?: { provider: ProviderId; model: string; from: ProviderId }; personalSites?: string[]; keptRecords?: string[]; files?: MadeFile[] }
   | { role: 'error'; text: string }
   | { role: 'stopped' }
@@ -32,7 +34,7 @@ export function historyToMessages(rows: HistoryMessage[]): Msg[] {
   let answer: Answer | null = null
   const close = () => { if (answer && (answer.text || answer.tools.length || answer.cards?.length)) out.push(answer); answer = null }
   rows.forEach((r, i) => {
-    if (r.role === 'user') { close(); out.push({ role: 'user', text: r.text }); return }
+    if (r.role === 'user') { close(); const sk = splitSkillMessage(r.text); out.push(sk ? { role: 'user', text: sk.text, skill: sk.skill } : { role: 'user', text: r.text }); return }
     const m: Answer = (answer ??= { role: 'assistant', text: '', tools: [], streaming: false })
     if (r.role === 'assistant') { m.text = r.text; return }
     if (r.name === 'tomo_files') { m.files = [...(m.files ?? []), ...((r.args?.files ?? []) as MadeFile[])]; return }
@@ -119,7 +121,7 @@ export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmaske
   return { ...s, messages: msgs }
 }
 
-export function Chat({ session, topicId, draft, pack, values, onSend, onStop, modelLabel, onOpenModel, engine, notice, files, onFiles }: {
+export function Chat({ session, topicId, draft, pack, values, onSend, onStop, modelLabel, onOpenModel, engine, notice, files, onFiles, onCommand, onNote }: {
   /** a question from a pack page, put into the message box of this new chat */
   draft?: string
   /** the engine's state: until it is ready the chat says what is happening instead of a dead input */
@@ -137,6 +139,10 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   /** Settings → Privacy: files and images allowed, and the one-time notice accepted */
   files: AppState['files']
   onFiles: (change: { allowed?: boolean; noticeSeen?: boolean }) => Promise<unknown>
+  /** the slash menu's commands (allowlist in main): a pack skill with a question, or retry / undo / compress / steer */
+  onCommand: (name: string, arg: string, skillTitle?: string) => Promise<{ kind: 'sent' | 'prefill' | 'note'; text?: string }>
+  /** a note in the chat (what a command did, or why it could not) */
+  onNote: (text: string) => void
 }) {
   const c = useCopy()
   const { locale } = useLocale()
@@ -198,8 +204,54 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   }
   const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
 
+  // slash menu: "/" + a word lists the allowed commands; a skill or steer becomes a pill before the text, the others run
+  const [command, setCommand] = useState<SlashEntry | null>(null)
+  const [slashActive, setSlashActive] = useState(0)
+  const [slashDismissed, setSlashDismissed] = useState<string | null>(null)
+  const slashQ = command ? null : slashQuery(message)
+  const slashItems = slashQ !== null && slashDismissed !== message ? matchSlash(slashEntries(pack), slashQ) : null
+  const [prevQ, setPrevQ] = useState(slashQ)
+  if (prevQ !== slashQ) { setPrevQ(slashQ); setSlashActive(0) }
+  if (slashDismissed !== null && message !== slashDismissed) setSlashDismissed(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  // the box grows with what is typed (up to ~8 lines, then it scrolls) and shrinks back after sending
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 196)}px`
+  }, [message])
+  // what a command did, or why it could not, in the student's language (Hermes' own notes are English and technical)
+  const commandNote = (name: string, arg: string, ok: boolean): string | null => {
+    if (name === 'compress') return ok ? c('The earlier part of this chat was turned into a summary.', '前面的对话已压缩成摘要。', '会話の前半を要約にまとめました。') : c('This chat is still short; there is nothing to shorten.', '这个对话还很短，不需要压缩。', 'まだ短い会話なので、圧縮する必要はありません。')
+    if (name === 'steer') return ok ? c(`Note for Tomo: “${arg}”. It arrives before Tomo's next step.`, `给 Tomo 的补充：“${arg}”，会在下一步之前送达。`, `Tomo への追加：「${arg}」次の手順の前に伝わります。`) : null
+    if (name === 'retry') return ok ? null : c('There is no answer to give again yet.', '还没有可以重新回答的内容。', 'やり直せる回答はまだありません。')
+    if (name === 'undo') return ok ? null : c('There is no question to undo.', '没有可以撤回的问题。', '取り消せる質問はありません。')
+    return ok ? null : c('Tomo could not use this skill now. Try again, or ask without it.', 'Tomo 现在无法使用这个技能，请重试，或不指定技能直接提问。', '今はこのスキルを使えません。もう一度試すか、スキルを指定せずに質問してください。')
+  }
+  const runCommand = (name: string, arg: string, title?: string) => {
+    void onCommand(name, arg, title).then((r) => {
+      if (r.kind === 'prefill' && r.text) setMessage(unmask(r.text, values))
+      if (r.kind === 'note') { const n = commandNote(name, arg, true); if (n) onNote(n) }
+    }).catch(() => { const n = commandNote(name, arg, false); if (n) onNote(n) })
+  }
+  const pickCommand = (e: SlashEntry) => {
+    setMessage('')
+    if (e.needsText) { setCommand(e); setTimeout(() => inputRef.current?.focus(), 0) }
+    else runCommand(e.id, '')
+  }
+
   const send = () => {
     const text = message.trim()
+    if (command) {
+      if (!text) return
+      if (command.id !== 'steer' && busy) return
+      setMessage('')
+      const cmd = command
+      setCommand(null)
+      runCommand(cmd.id, text, cmd.kind === 'skill' ? pick(cmd.title, locale) : undefined)
+      return
+    }
     if ((!text && !attached.length) || busy) return
     setMessage('')
     const list = attached
@@ -272,6 +324,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
           m.role === 'user' ? (
             ((sent) => (
               <div key={i} className="sent-turn">
+                {m.skill && <span className="sent-command" data-testid="sent-command"><Icon name="box" size={11} /> {pack?.skillTitles?.[m.skill] ? pick(pack.skillTitles[m.skill]!, locale) : m.skill}</span>}
                 <AttachmentChips items={sent.files} onOpen={(j) => previewSent(sent.files[j]!.path, sent.files[j]!.name)} />
                 {sent.text && <div className="user-message new-message" data-testid="user-message">{sent.text}</div>}
               </div>
@@ -325,6 +378,8 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
                 )}
               </div>
             </div>
+          ) : m.role === 'note' ? (
+            <p key={i} className="turn-note" data-testid="turn-note">{unmask(m.text, values)}</p>
           ) : m.role === 'error' ? (
             <div key={i} className="allowance-alert-card" role="alert" data-testid="chat-error"><p>{m.text}</p></div>
           ) : (
@@ -334,35 +389,50 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
       </div>
       <div className="composer-wrap">
         {notice}
+        {slashItems && <SlashMenu items={slashItems} active={slashActive} locale={locale} onPick={pickCommand} onHover={setSlashActive} />}
         <div className={`composer ${busy ? 'lg-busy' : ''}`}>
           <AttachmentChips items={attached} onRemove={(j) => setAttached((xs) => xs.filter((_, k) => k !== j))} onOpen={(j) => previewBox(attached[j]!)} />
           {fileError && <p className="hatch-note error" role="alert">{fileError}</p>}
-          <textarea
-            data-testid="composer"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            onPaste={(e) => {
-              // a copied file or a screenshot; plain text pastes as usual
-              const list = Array.from(e.clipboardData.files)
-              if (!list.length) return
-              e.preventDefault()
-              void fromFiles(list)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (canAsk) send() }
-            }}
-            placeholder={!canAsk ? c('You can ask as soon as the AI engine is ready', 'AI 引擎就绪后就可以提问', 'AI エンジンの準備ができたら質問できます') : pack ? c(`Ask Tomo about ${pack.manifest.school.name.en}…`, `向 Tomo 询问 ${pack.manifest.school.name.zh} 的问题…`, `${pack.manifest.school.name.ja}について Tomo に質問…`) : c('Ask Tomo…', '问 Tomo…', 'Tomo に質問…')}
-            rows={2}
-          />
-          <div className="composer-tools">
-            <div>
-              <button className="attach-button" data-testid="attach" aria-label={c('Add files', '添加文件', 'ファイルを追加')} title={c('Add files (or drop them here, or paste)', '添加文件（也可以直接拖进来或粘贴）', 'ファイルを追加（ドロップや貼り付けも可）')} onClick={() => fileInput.current?.click()}>
-                <Icon name="paperclip" size={16} />
-              </button>
-              <input ref={fileInput} type="file" multiple hidden data-testid="attach-input" onChange={(e) => { void fromFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
-              <span title={Object.keys(values).map((k) => `{{${k}}}`).join(', ')}><Icon name="lock" size={12} /> {c('Personal data protection is on', '个人数据保护已开启', '個人データ保護オン')}</span>
-              <button className="model-chip" onClick={onOpenModel} title={c('Model & usage', '模型与用量', 'モデルと利用状況')}>{modelLabel}</button>
-            </div>
+          {/* one row like Hermes' own app: add files · (a command) · text that grows to ~8 lines · model · send */}
+          <div className="composer-tools composer-row">
+            <button className="attach-button" data-testid="attach" aria-label={c('Add files', '添加文件', 'ファイルを追加')} title={c('Add files (or drop them here, or paste)', '添加文件（也可以直接拖进来或粘贴）', 'ファイルを追加（ドロップや貼り付けも可）')} onClick={() => fileInput.current?.click()}>
+              <Icon name="paperclip" size={16} />
+            </button>
+            <input ref={fileInput} type="file" multiple hidden data-testid="attach-input" onChange={(e) => { void fromFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+            {command && (
+              <span className="command-pill" data-testid="command-pill" title={pick(command.summary, locale)}>
+                <Icon name={command.kind === 'skill' ? 'box' : 'pen'} size={11} />
+                {pick(command.title, locale)}
+                <button aria-label={c('Remove', '移除', '外す')} onClick={() => setCommand(null)}><Icon name="close" size={10} /></button>
+              </span>
+            )}
+            <textarea
+              ref={inputRef}
+              data-testid="composer"
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onPaste={(e) => {
+                // a copied file or a screenshot; plain text pastes as usual
+                const list = Array.from(e.clipboardData.files)
+                if (!list.length) return
+                e.preventDefault()
+                void fromFiles(list)
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                if (slashItems) {
+                  if (e.key === 'ArrowDown' && slashItems.length) { e.preventDefault(); setSlashActive((x) => (x + 1) % slashItems.length); return }
+                  if (e.key === 'ArrowUp' && slashItems.length) { e.preventDefault(); setSlashActive((x) => (x - 1 + slashItems.length) % slashItems.length); return }
+                  if ((e.key === 'Enter' || e.key === 'Tab') && slashItems.length) { e.preventDefault(); pickCommand(slashItems[slashActive]!); return }
+                  if (e.key === 'Escape') { e.preventDefault(); setSlashDismissed(message); return }
+                }
+                if (e.key === 'Backspace' && command && !message) { e.preventDefault(); setCommand(null); return }
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (canAsk) send() }
+              }}
+              placeholder={command ? (command.id === 'steer' ? c('What should Tomo also consider?', '要补充什么？', '何を伝えますか？') : c('Your question for this skill…', '输入要用这个技能回答的问题…', 'このスキルで答えてほしい質問…')) : !canAsk ? c('You can ask as soon as the AI engine is ready', 'AI 引擎就绪后就可以提问', 'AI エンジンの準備ができたら質問できます') : pack ? c(`Ask Tomo about ${pack.manifest.school.name.en}…`, `向 Tomo 询问 ${pack.manifest.school.name.zh} 的问题…`, `${pack.manifest.school.name.ja}について Tomo に質問…`) : c('Ask Tomo…', '问 Tomo…', 'Tomo に質問…')}
+              rows={1}
+            />
+            <button className="model-chip" onClick={onOpenModel} title={c('Model & usage', '模型与用量', 'モデルと利用状況')}>{modelLabel}</button>
             {busy ? (
               <button className="send-button stop" data-testid="stop" onClick={onStop} aria-label={c('Stop', '停止', '停止')}><Icon name="stop" size={16} /></button>
             ) : (
@@ -370,7 +440,11 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
             )}
           </div>
         </div>
-        <p className="disclaimer">{c('Tomo can make mistakes. Check important university information.', 'Tomo 可能会出错，请核对重要的校务信息。', 'Tomo は間違えることがあります。大切な情報は大学の公式情報で確認してください。')}</p>
+        {/* one quiet line under the box: what happens to identifiers, and that answers can be wrong */}
+        <p className="disclaimer" data-testid="disclaimer">
+          <span className="disclaimer-privacy"><Icon name="lock" size={11} /> {c('Your name and student number are replaced.', '你的姓名和学号会先替换再发送。', '氏名と学籍番号は送信前に置き換えます。')}</span>{c(' ', '', '')}
+          {c('Tomo can make mistakes. Check important information.', 'Tomo 可能会出错，请核对重要的校务信息。', 'Tomoは間違えることがあります。重要な大学情報は確認してください。')}
+        </p>
       </div>
     </main>
   )

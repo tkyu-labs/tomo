@@ -85,6 +85,9 @@ export interface ControllerOptions {
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; consent?: boolean }
 
+/** Chat commands the slash menu offers besides the pack's skills (all handled by command.dispatch built-ins). */
+export const CHAT_COMMANDS = ['retry', 'undo', 'compress', 'steer']
+
 /** Hermes reads documents up to 50 MB (tools/read_extract.py); pictures go to the model as they are. */
 const MAX_FILE_BYTES = 50 * 1024 * 1024
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
@@ -269,6 +272,26 @@ export class AppController {
       if (typeof change.allowed === 'boolean') s.filesAllowed = change.allowed
       if (change.noticeSeen === true) s.filesNoticeSeen = true
     })
+  }
+
+  // ------------------------------------------------------------------ slash commands
+  /**
+   * A command from the slash menu, through Hermes' command.dispatch only (handled in the gateway; never slash.exec,
+   * whose worker runs ~80 CLI commands, some of which bypass Tomo). Allowlist: the installed pack's skills and four
+   * chat commands. The argument is masked like a message; a {type: send | skill} result is submitted as the turn.
+   */
+  async command(sessionId: string, name: string, arg = ''): Promise<{ kind: 'sent' | 'prefill' | 'note'; text?: string }> {
+    const pack = this.installedPack(this.settings.read())
+    const skills = pack?.manifest.skills ?? []
+    if (!CHAT_COMMANDS.includes(name) && !skills.includes(name)) throw new Error(`not a command Tomo offers: /${name}`)
+    if (skills.includes(name) && !arg.trim()) throw new Error('Type the question for this skill after its name.')
+    const res = await this.withSession(sessionId, (id) => this.readyRpc.request('command.dispatch', { session_id: id, name, arg: this.masker.mask(arg) }))
+    if ((res.type === 'send' || res.type === 'skill') && res.message) {
+      await this.send(sessionId, res.message) // already masked; masking again keeps the placeholders
+      return { kind: 'sent' }
+    }
+    if (res.type === 'prefill') return { kind: 'prefill', text: this.masker.mask(res.message ?? '') }
+    return { kind: 'note', text: this.masker.mask(res.output ?? res.notice ?? '') }
   }
 
   // ------------------------------------------------------------------ Settings → Storage

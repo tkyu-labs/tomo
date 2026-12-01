@@ -142,6 +142,52 @@ export function App() {
     }
   }
 
+  // The slash menu (allowlist in main). A skill question shows like a message with the skill's name; "answer again"
+  // drops the last answer first; "undo" reloads the chat (Hermes rewound it). Notes and failures come back to the chat
+  // (in the student's language) through addNote.
+  const command = async (name: string, arg: string, skillTitle?: string) => {
+    let id = view.kind === 'chat' ? view.sessionId : undefined
+    if (!id) {
+      id = await window.tomo.createSession()
+      setView({ kind: 'chat', sessionId: id, topicId: view.kind === 'chat' ? view.topicId : undefined })
+    }
+    const sid = id
+    const placeholder = { role: 'assistant' as const, text: '', tools: [], streaming: true }
+    const before = sessions[sid]
+    const asks = !!skillTitle || (name === 'steer' && !before?.busy)
+    unmaskers.current.set(sid, new StreamUnmasker(valuesRef.current))
+    setSessions((all) => {
+      const s = all[sid] ?? { id: sid, title: '', messages: [], busy: false, loaded: true }
+      if (asks) return { ...all, [sid]: { ...s, busy: true, messages: [...s.messages, { role: 'user', text: arg, ...(skillTitle ? { skill: name } : {}) }, placeholder] } }
+      if (name === 'retry') {
+        const lastUser = s.messages.map((m) => m.role).lastIndexOf('user')
+        return { ...all, [sid]: { ...s, busy: true, messages: [...s.messages.slice(0, lastUser + 1), placeholder] } }
+      }
+      return all
+    })
+    const settle = () => setSessions((all) => {
+      const s = all[sid]
+      if (!s) return all
+      const msgs = s.messages.filter((m) => !(m.role === 'assistant' && m.streaming && !m.text && !m.tools.length))
+      return { ...all, [sid]: { ...s, busy: false, messages: msgs } }
+    })
+    try {
+      const r = await window.tomo.command(sid, name, arg)
+      if (r.kind === 'prefill') setSessions((all) => ({ ...all, [sid]: { ...(all[sid] ?? { id: sid, title: '' }), busy: false, loaded: false, messages: [] } }))
+      if (r.kind === 'note') settle()
+      loadRows()
+      return r
+    } catch (e) {
+      settle()
+      throw e
+    }
+  }
+  const addNote = (text: string) => {
+    const sid = view.kind === 'chat' ? view.sessionId : undefined
+    if (!sid) return
+    setSessions((all) => (all[sid] ? { ...all, [sid]: { ...all[sid]!, messages: [...all[sid]!.messages, { role: 'note', text }] } } : all))
+  }
+
   // Recent chats' menu. Rename also updates the open chat's title (live titles win over the list's).
   const chatActions: ChatActions = {
     rename: (id, title) => {
@@ -226,6 +272,8 @@ export function App() {
                 notice={<PauseNote state={state} refresh={refresh} />}
                 files={state.files}
                 onFiles={(change) => window.tomo.setFiles(change).then(refresh)}
+                onCommand={command}
+                onNote={addNote}
               />
             )}
             </div>

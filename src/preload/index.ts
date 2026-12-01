@@ -76,6 +76,7 @@ const api: TomoApi = {
   openWorkshop: invoke(IPC.openWorkshop) as TomoApi['openWorkshop'],
   emptyWorkshop: invoke(IPC.emptyWorkshop) as TomoApi['emptyWorkshop'],
   clearCache: invoke(IPC.clearCache) as TomoApi['clearCache'],
+  command: invoke(IPC.command) as TomoApi['command'],
   identities: invoke(IPC.identities) as TomoApi['identities'],
   setIdentity: invoke(IPC.setIdentity) as TomoApi['setIdentity'],
   addPersonal: invoke(IPC.addPersonal) as TomoApi['addPersonal'],

@@ -347,6 +347,8 @@ export interface TomoApi {
   openWorkshop(): Promise<void>
   emptyWorkshop(scope: 'downloads' | 'all'): Promise<StorageInfo>
   clearCache(): Promise<{ storage: StorageInfo; left: string[] }>
+  /** The slash menu: a pack skill or retry / undo / compress / steer (allowlist enforced in main). */
+  command(sessionId: string, name: string, arg?: string): Promise<{ kind: 'sent' | 'prefill' | 'note'; text?: string }>
   /** Replace a memory file's entries (edited on screen with real values; stored as placeholders). Returns what was stored. */
   saveMemory(target: MemoryTarget, entries: string[]): Promise<string[]>
   restartEngine(): Promise<void>
@@ -435,6 +437,7 @@ export const IPC = {
   openWorkshop: 'tomo:open-workshop',
   emptyWorkshop: 'tomo:empty-workshop',
   clearCache: 'tomo:clear-cache',
+  command: 'tomo:command',
   identities: 'tomo:identities',
   setIdentity: 'tomo:set-identity',
   addPersonal: 'tomo:add-personal',

@@ -1,6 +1,8 @@
 // The typed bridge between the renderer and the main process. The renderer never sees Node, the file system or
 // the Hermes process; everything goes through `window.tomo`.
 import type { Answers, Hatch, I18n, Lang, PackManifest } from './pack/types'
+import type { Attachment } from './attachments'
+export type { Attachment } from './attachments'
 import type { RecordBlock } from './records'
 
 export interface AppInfo {
@@ -170,6 +172,8 @@ export interface AppState {
   browserIdleMinutes: number
   /** Settings → Approvals: how flagged steps are decided, and a pause (Tomo answers Hermes' approvals itself). */
   approvals: { mode: ApprovalMode; pausedUntil: ApprovalPause }
+  /** Settings → Privacy: files and images in chats (on by default) and whether the one-time notice was accepted. */
+  files: { allowed: boolean; noticeSeen: boolean }
   /** Windows portable build: the secret store is protected by the student's password, entered at every start. */
   portable: { enabled: boolean; hasPassword: boolean; unlocked: boolean }
 }
@@ -275,7 +279,7 @@ export interface TomoApi {
   listSessions(): Promise<SessionRow[]>
   createSession(): Promise<string>
   history(sessionId: string): Promise<HistoryMessage[]>
-  send(sessionId: string, text: string, topic?: string): Promise<void>
+  send(sessionId: string, text: string, topic?: string, attachments?: Attachment[]): Promise<void>
   interrupt(sessionId: string): Promise<void>
   /** Recent chats' menu: rename, pin / unpin, delete (for good: the engine's copy too). */
   renameSession(sessionId: string, title: string): Promise<void>
@@ -318,6 +322,12 @@ export interface TomoApi {
   setApprovalMode(mode: ApprovalMode): Promise<void>
   /** Pause approvals for one of APPROVAL_PAUSE_CHOICES, or turn them on again (null). */
   pauseApprovals(minutes: number | 'forever' | null): Promise<void>
+  /** Settings → Privacy: files and images on / off; the one-time notice accepted. */
+  setFiles(change: { allowed?: boolean; noticeSeen?: boolean }): Promise<void>
+  /** A pasted screenshot (no file of its own): kept in the workshop (pasted/), returned as an attachment. */
+  savePasted(bytes: Uint8Array, mime: string): Promise<Attachment>
+  /** The path of a dropped or chosen file (preload: webUtils.getPathForFile); '' when it has none. */
+  pathForFile(file: File): string
   /** Replace a memory file's entries (edited on screen with real values; stored as placeholders). Returns what was stored. */
   saveMemory(target: MemoryTarget, entries: string[]): Promise<string[]>
   restartEngine(): Promise<void>
@@ -394,6 +404,8 @@ export const IPC = {
   setBrowserIdle: 'tomo:set-browser-idle',
   setApprovalMode: 'tomo:set-approval-mode',
   pauseApprovals: 'tomo:pause-approvals',
+  setFiles: 'tomo:set-files',
+  savePasted: 'tomo:save-pasted',
   identities: 'tomo:identities',
   setIdentity: 'tomo:set-identity',
   addPersonal: 'tomo:add-personal',

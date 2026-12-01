@@ -39,6 +39,10 @@ export interface Settings {
   approvalMode?: ApprovalMode
   /** Approvals paused: the controller answers Hermes' approval requests with "once" until then (never tomo-privacy's). */
   approvalPausedUntil?: ApprovalPause
+  /** Settings → Privacy: files and images in chats (default on). */
+  filesAllowed?: boolean
+  /** The one-time notice about files and images (what is and is not hidden) was accepted. */
+  filesNoticeSeen?: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {

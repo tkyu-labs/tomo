@@ -122,6 +122,21 @@ export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: 
               </select>
             </div>
           )}
+          <div className="setting-row" data-testid="files-setting">
+            <div>
+              <strong>{c('Use files and images', '开启文件和图片功能', 'ファイルと画像を使う')}</strong>
+              <span>{c(
+                "Drop, paste or attach files in a chat. Your name and student number in a file's text are replaced; images and other personal details in a file are sent as they are.",
+                '在对话里拖入、粘贴或添加文件。文件文字里的姓名和学号会被替换；图片以及文件里的其他个人信息会原样发送。',
+                '会話にファイルをドロップ・貼り付け・添付できます。ファイルの文字に含まれる氏名と学籍番号は置き換えますが、画像やそのほかの個人情報はそのまま送られます。',
+              )}</span>
+            </div>
+            <button className={`toggle-switch ${state.files.allowed ? 'on' : ''}`} role="switch" aria-checked={state.files.allowed} data-testid="files-allowed"
+              aria-label={c('Use files and images', '开启文件和图片功能', 'ファイルと画像を使う')} disabled={!!busy}
+              onClick={() => void run('files', () => window.tomo.setFiles({ allowed: !state.files.allowed }))}>
+              <span className="toggle-switch-handle" />
+            </button>
+          </div>
           <div className="setting-row">
             <div><strong>{c('Export your data', '导出数据', 'データを書き出す')}</strong><span>{c('Settings, what Tomo remembers and your chat list. Keys and identifiers are not included.', '设置、Tomo 记住的内容和对话列表。不含 Key 和身份信息。', '設定、Tomo の記憶、チャット一覧。キーと識別子は含みません。')}</span></div>
             <button className="secondary" disabled={!!busy} onClick={() => void run('export', async () => { const p = await window.tomo.exportData(); if (p) setNotice(c(`Saved to ${p}`, `已保存到 ${p}`, `${p} に保存しました`)) })}>{c('Export…', '导出…', '書き出す…')}</button>

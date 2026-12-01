@@ -751,3 +751,23 @@ html[data-theme="dark"] .conversation-more:hover, html[data-theme="dark"] .conve
 .pause-note .link-button { font-size: 12px; }
 .approval-actions { flex-wrap: wrap; }
 .approval-actions .pause-30 { margin-right: auto; }
+
+/* files in the message box (0.4.0) */
+.composer-tools .attach-button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--r-sm); color: var(--text-muted); background: transparent; }
+.composer-tools .attach-button:hover { background: rgba(120, 120, 128, .14); color: var(--text); }
+.attachment-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 2px 0; }
+.sent-turn .attachment-chips { justify-content: flex-end; padding: 0 0 6px; }
+.attachment-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 28px; padding: 0 6px 0 10px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--text); font-size: 12px; }
+.attachment-chip .icon { color: var(--accent); flex: none; }
+.attachment-chip .attachment-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-chip small { color: var(--text-muted); flex: none; }
+.attachment-chip button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); flex: none; }
+.attachment-chip button:hover { background: rgba(120, 120, 128, .2); color: var(--text); }
+.main { position: relative; }
+.drop-overlay { position: absolute; inset: 8px; z-index: 50; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
+.drop-overlay > div { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.drop-overlay .icon { color: var(--accent); }
+.drop-overlay strong { font-size: 16px; }
+.drop-overlay span { color: var(--text-muted); font-size: 13px; }
+.notice-list { margin: 4px 0 10px; padding-left: 1.2em; display: grid; gap: 6px; font-size: 13px; }
+

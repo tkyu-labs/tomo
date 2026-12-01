@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, shell } from 'electron'
 import { join, resolve } from 'node:path'
-import { IPC, type AppInfo, type ApprovalMode, type FallbackChoice, type MemoryTarget, type PackUpdateMode, type ProviderChoice, type ProviderId } from '@shared/ipc'
+import { IPC, type AppInfo, type ApprovalMode, type Attachment, type FallbackChoice, type MemoryTarget, type PackUpdateMode, type ProviderChoice, type ProviderId } from '@shared/ipc'
 import { localeFromTag } from '@shared/locale'
 import { AppController } from './app/controller'
 import { Updater } from './app/updater'
@@ -213,7 +213,7 @@ handle(IPC.displayValues, () => controller.displayValues())
 handle(IPC.listSessions, () => controller.listSessions())
 handle(IPC.createSession, () => controller.createSession())
 handle(IPC.history, (id: string) => controller.history(id))
-handle(IPC.send, (id: string, text: string, topic?: string) => controller.send(id, text, topic))
+handle(IPC.send, (id: string, text: string, topic?: string, attachments?: Attachment[]) => controller.send(id, text, topic, attachments ?? []))
 handle(IPC.interrupt, (id: string) => controller.interrupt(id))
 handle(IPC.renameSession, (id: string, title: string) => controller.renameSession(id, title))
 handle(IPC.pinSession, (id: string, pinned: boolean) => controller.pinSession(id, pinned))
@@ -242,6 +242,8 @@ handle(IPC.setupMemory, () => controller.setupMemory())
 handle(IPC.setBrowserIdle, (minutes: number) => controller.setBrowserIdle(minutes))
 handle(IPC.setApprovalMode, (mode: ApprovalMode) => controller.setApprovalMode(mode))
 handle(IPC.pauseApprovals, (minutes: number | 'forever' | null) => controller.pauseApprovals(minutes))
+handle(IPC.setFiles, (change: { allowed?: boolean; noticeSeen?: boolean }) => controller.setFiles(change))
+handle(IPC.savePasted, (bytes: Uint8Array, mime: string) => controller.savePasted(bytes, mime))
 handle(IPC.gakuenUsage, () => controller.gakuenUsage())
 handle(IPC.identities, () => controller.identities())
 handle(IPC.setIdentity, (id: string, value: string | Record<string, string>) => controller.setIdentity(id, value))

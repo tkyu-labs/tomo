@@ -5,6 +5,7 @@ import { StreamUnmasker } from '@shared/privacy/masker'
 import { applyEvent, Chat, historyToMessages, type ChatSession } from './chat/Chat'
 import { RequestDialog } from './chat/RequestDialog'
 import { PauseNote } from './approvals'
+import { withAttachments, type Attachment } from '@shared/attachments'
 import { htmlLang, LocaleContext, type Locale } from './i18n'
 import { Memory } from './settings/Memory'
 import { Settings } from './settings/Settings'
@@ -121,7 +122,7 @@ export function App() {
     document.title = t ? `${t}${sep}${APP_NAME}` : APP_NAME
   }, [current?.title])
 
-  const send = async (text: string, topic?: string) => {
+  const send = async (text: string, topic?: string, attachments: Attachment[] = []) => {
     let id = view.kind === 'chat' ? view.sessionId : undefined
     if (!id) {
       id = await window.tomo.createSession()
@@ -131,10 +132,10 @@ export function App() {
     unmaskers.current.set(sid, new StreamUnmasker(valuesRef.current))
     setSessions((all) => {
       const s = all[sid] ?? { id: sid, title: '', messages: [], busy: false, loaded: true }
-      return { ...all, [sid]: { ...s, busy: true, messages: [...s.messages, { role: 'user', text }, { role: 'assistant', text: '', tools: [], streaming: true }] } }
+      return { ...all, [sid]: { ...s, busy: true, messages: [...s.messages, { role: 'user', text: withAttachments(text, attachments) }, { role: 'assistant', text: '', tools: [], streaming: true }] } }
     })
     try {
-      await window.tomo.send(sid, text, topic)
+      await window.tomo.send(sid, text, topic, attachments)
       loadRows()
     } catch (e) {
       setSessions((all) => ({ ...all, [sid]: { ...all[sid]!, busy: false, messages: [...all[sid]!.messages, { role: 'error', text: e instanceof Error ? e.message : String(e) }] } }))
@@ -218,11 +219,13 @@ export function App() {
                 pack={state.pack}
                 engine={state.engine}
                 values={values}
-                onSend={(t, topic) => void send(t, topic)}
+                onSend={(t, topic, files) => void send(t, topic, files)}
                 onStop={() => view.sessionId && void window.tomo.interrupt(view.sessionId)}
                 modelLabel={state.provider?.model ?? ''}
                 onOpenModel={() => setView({ kind: 'settings' })}
                 notice={<PauseNote state={state} refresh={refresh} />}
+                files={state.files}
+                onFiles={(change) => window.tomo.setFiles(change).then(refresh)}
               />
             )}
             </div>

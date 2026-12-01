@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join } from 'node:path'
+import { attachmentKind, withAttachments, type Attachment } from '@shared/attachments'
 import type {
   AppState, AnswerMode, ChatEvent, KeptRecordView, Connection, EngineProgress, EngineRequest, FallbackChoice, FinishTask, HistoryMessage, IdentityField, MemoryTarget, PackList, Prefs,
   MigrationState, MigrationTask, PackUpdateMode, PackUpdateState, ProviderChoice, ProviderId,
@@ -81,6 +82,23 @@ export interface ControllerOptions {
 }
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; consent?: boolean }
+
+/** Hermes reads documents up to 50 MB (tools/read_extract.py); pictures go to the model as they are. */
+const MAX_FILE_BYTES = 50 * 1024 * 1024
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024
+
+/** Files from the window: only absolute paths of existing files within the size limits, and only with files on. */
+export function checkAttachments(list: Attachment[], allowed: boolean): Attachment[] {
+  if (!list.length) return []
+  if (!allowed) throw new Error('Files and images are turned off (Settings → Privacy).')
+  return list.map((a) => {
+    if (!isAbsolute(a.path) || !existsSync(a.path) || !statSync(a.path).isFile()) throw new Error(`not a file: ${a.name}`)
+    const size = statSync(a.path).size
+    const kind = attachmentKind(a.path)
+    if (size > (kind === 'image' ? MAX_IMAGE_BYTES : MAX_FILE_BYTES)) throw new Error(`${a.name} is too large`)
+    return { path: a.path, name: basename(a.path), kind, size }
+  })
+}
 
 /** tomo-privacy marks every approval it asks for (consent, private-add, records-put, page images). */
 const PRIVACY_MARK = '[tomo-privacy]'
@@ -200,6 +218,7 @@ export class AppController {
       hatchPending: !!s.hatchPending,
       browserIdleMinutes: s.browserIdleMinutes ?? 2,
       approvals: { mode: s.approvalMode ?? 'manual', pausedUntil: activePause(s.approvalPausedUntil) },
+      files: { allowed: s.filesAllowed !== false, noticeSeen: !!s.filesNoticeSeen },
       personalConsent: pack?.manifest.permissions.personal_origins?.length ? personalConsent(pack, s.answers, s.personalConsent) : null,
       migration: this.migration,
       portable: this.opts.portableKey ? { enabled: true, hasPassword: this.opts.portableKey.hasPassword(), unlocked: this.opts.portableKey.unlocked() } : { enabled: false, hasPassword: false, unlocked: true },
@@ -235,6 +254,28 @@ export class AppController {
   pauseApprovals(minutes: number | 'forever' | null, now = Date.now()): void {
     if (minutes !== null && !APPROVAL_PAUSE_CHOICES.includes(minutes)) throw new Error(`not a pause choice: ${String(minutes)}`)
     this.settings.update((s) => { s.approvalPausedUntil = minutes === null ? null : minutes === 'forever' ? 'forever' : now + minutes * 60_000 })
+  }
+
+  /** Settings → Privacy: files and images on / off; the one-time notice accepted. */
+  setFiles(change: { allowed?: boolean; noticeSeen?: boolean }): void {
+    this.settings.update((s) => {
+      if (typeof change.allowed === 'boolean') s.filesAllowed = change.allowed
+      if (change.noticeSeen === true) s.filesNoticeSeen = true
+    })
+  }
+
+  /** A pasted screenshot has no file: it is kept in the workshop (pasted/) so the agent can look at it. */
+  savePasted(bytes: Uint8Array, mime: string): Attachment {
+    const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' }[mime]
+    if (!ext) throw new Error(`not a picture: ${mime}`)
+    if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error('the picture is too large')
+    const dir = join(this.opts.paths.workshop, 'pasted')
+    mkdirSync(dir, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
+    let name = `screenshot-${stamp}${ext}`
+    for (let i = 2; existsSync(join(dir, name)); i++) name = `screenshot-${stamp}-${i}${ext}`
+    writeFileSync(join(dir, name), bytes)
+    return { path: join(dir, name), name, kind: 'image', size: bytes.byteLength }
   }
 
   setPrefs(prefs: Partial<Prefs>): void {
@@ -1038,11 +1079,17 @@ export class AppController {
     return this.runningTurns.size > 0 && this.hermes?.state === 'ready'
   }
 
-  async send(sessionId: string, text: string, topic?: string): Promise<void> {
+  async send(sessionId: string, text: string, topic?: string, attachments: Attachment[] = []): Promise<void> {
+    const files = checkAttachments(attachments, this.settings.read().filesAllowed !== false)
     this.runningTurns.add(sessionId)
     this.study.turnStarted(sessionId, topic ?? null)
     try {
-      await this.withSession(sessionId, (id) => this.rpcClient.submit(id, text)) // masked inside HermesClient
+      await this.withSession(sessionId, async (id) => {
+        // pictures go to the model as pixels with the next turn (image.attach takes the original path, no copy);
+        // documents stay where they are and are named in the prompt, the agent reads them with read_file
+        for (const f of files.filter((a) => a.kind === 'image')) await this.readyRpc.request('image.attach', { session_id: id, path: f.path })
+        return this.rpcClient.submit(id, withAttachments(text, files)) // masked inside HermesClient
+      })
     } catch (e) {
       this.runningTurns.delete(sessionId)
       throw e

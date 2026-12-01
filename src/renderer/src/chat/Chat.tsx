@@ -8,6 +8,8 @@ import { Icon, isIconName } from '../ui/Icon'
 import { Markdown } from './Markdown'
 import { Card, type CardData } from './Card'
 import { providerLabel } from '../setup/ProviderSheet'
+import { attachmentKind, splitAttachments, type Attachment } from '@shared/attachments'
+import { AttachmentChips, DropOverlay, FilesNotice, FilesOffNote } from './Attachments'
 
 import { SLOW_STEP_S, mergeSteps, stepGroup, stepText, type ToolStep } from './toolSteps'
 
@@ -108,7 +110,7 @@ export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmaske
   return { ...s, messages: msgs }
 }
 
-export function Chat({ session, topicId, draft, pack, values, onSend, onStop, modelLabel, onOpenModel, engine, notice }: {
+export function Chat({ session, topicId, draft, pack, values, onSend, onStop, modelLabel, onOpenModel, engine, notice, files, onFiles }: {
   /** a question from a pack page, put into the message box of this new chat */
   draft?: string
   /** the engine's state: until it is ready the chat says what is happening instead of a dead input */
@@ -117,12 +119,15 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   topicId?: string
   pack?: PackSummary
   values: Record<string, string>
-  onSend: (text: string, topic?: string) => void
+  onSend: (text: string, topic?: string, attachments?: Attachment[]) => void
   onStop: () => void
   modelLabel: string
   onOpenModel: () => void
   /** shown above the message box (approvals paused) */
   notice?: ReactNode
+  /** Settings → Privacy: files and images allowed, and the one-time notice accepted */
+  files: AppState['files']
+  onFiles: (change: { allowed?: boolean; noticeSeen?: boolean }) => Promise<unknown>
 }) {
   const c = useCopy()
   const { locale } = useLocale()
@@ -140,11 +145,38 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
     if (el) el.scrollTo({ top: el.scrollHeight })
   }, [session?.messages])
 
+  // files: drop on the chat, paste into the box, or the paperclip; the first time a notice says what is not hidden
+  const [attached, setAttached] = useState<Attachment[]>([])
+  const [pending, setPending] = useState<Attachment[] | null>(null)
+  const [filesOff, setFilesOff] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
+  const dragDepth = useRef(0)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const add = (list: Attachment[]) => {
+    if (!list.length) return
+    if (!files.allowed) { setFilesOff(true); return }
+    if (!files.noticeSeen) { setPending(list); return }
+    setAttached((xs) => [...xs, ...list])
+  }
+  // a file from the computer (dropped, chosen or copied) is used where it is; a pasted picture is kept in the workshop
+  const fromFiles = async (list: File[]) => {
+    const out: Attachment[] = []
+    for (const f of list) {
+      const path = window.tomo.pathForFile(f)
+      if (path) out.push({ path, name: f.name, kind: attachmentKind(f.name, f.type), size: f.size })
+      else if (f.type.startsWith('image/')) out.push(await window.tomo.savePasted(new Uint8Array(await f.arrayBuffer()), f.type))
+    }
+    add(out)
+  }
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
+
   const send = () => {
     const text = message.trim()
-    if (!text || busy) return
+    if ((!text && !attached.length) || busy) return
     setMessage('')
-    onSend(text, topicId)
+    const list = attached
+    setAttached([])
+    onSend(text, topicId, list)
   }
 
   const providerName = (id: ProviderId) => (id === 'custom' ? c('Custom endpoint', '自定义接口', 'カスタムエンドポイント') : providerLabel(id))
@@ -159,7 +191,22 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   const stepLine = (t: ToolStep, steps: ToolStep[]) => unmask(pick(stepText(t, skillTitles, skillBefore(steps, t)), locale), values)
 
   return (
-    <main className="main" data-testid="chat">
+    <main
+      className="main" data-testid="chat"
+      onDragEnter={(e) => { if (!hasFiles(e)) return; dragDepth.current++; setDragOver(true) }}
+      onDragOver={(e) => { if (hasFiles(e)) e.preventDefault() }}
+      onDragLeave={() => { if (--dragDepth.current <= 0) { dragDepth.current = 0; setDragOver(false) } }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return
+        e.preventDefault()
+        dragDepth.current = 0
+        setDragOver(false)
+        void fromFiles(Array.from(e.dataTransfer.files))
+      }}
+    >
+      {dragOver && <DropOverlay />}
+      {pending && <FilesNotice onCancel={() => setPending(null)} onContinue={() => { void onFiles({ noticeSeen: true }); setAttached((xs) => [...xs, ...pending]); setPending(null) }} />}
+      {filesOff && <FilesOffNote onClose={() => setFilesOff(false)} />}
       <header className="topbar">
         <div>
           <h1 data-testid="chat-title">{title}</h1>
@@ -194,7 +241,12 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
         )}
         {session?.messages.map((m, i) =>
           m.role === 'user' ? (
-            <div key={i} className="sent-turn"><div className="user-message new-message" data-testid="user-message">{unmask(m.text, values)}</div></div>
+            ((sent) => (
+              <div key={i} className="sent-turn">
+                <AttachmentChips items={sent.files} />
+                {sent.text && <div className="user-message new-message" data-testid="user-message">{sent.text}</div>}
+              </div>
+            ))(splitAttachments(unmask(m.text, values)))
           ) : m.role === 'assistant' ? (
             <div key={i} className="assistant-message" data-testid="assistant-message">
               <div className="assistant-avatar"><span>伴</span></div>
@@ -249,10 +301,18 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
       <div className="composer-wrap">
         {notice}
         <div className={`composer ${busy ? 'lg-busy' : ''}`}>
+          <AttachmentChips items={attached} onRemove={(j) => setAttached((xs) => xs.filter((_, k) => k !== j))} />
           <textarea
             data-testid="composer"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
+            onPaste={(e) => {
+              // a copied file or a screenshot; plain text pastes as usual
+              const list = Array.from(e.clipboardData.files)
+              if (!list.length) return
+              e.preventDefault()
+              void fromFiles(list)
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (canAsk) send() }
             }}
@@ -261,13 +321,17 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
           />
           <div className="composer-tools">
             <div>
+              <button className="attach-button" data-testid="attach" aria-label={c('Add files', '添加文件', 'ファイルを追加')} title={c('Add files (or drop them here, or paste)', '添加文件（也可以直接拖进来或粘贴）', 'ファイルを追加（ドロップや貼り付けも可）')} onClick={() => fileInput.current?.click()}>
+                <Icon name="paperclip" size={16} />
+              </button>
+              <input ref={fileInput} type="file" multiple hidden data-testid="attach-input" onChange={(e) => { void fromFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
               <span title={Object.keys(values).map((k) => `{{${k}}}`).join(', ')}><Icon name="lock" size={12} /> {c('Personal data protection is on', '个人数据保护已开启', '個人データ保護オン')}</span>
               <button className="model-chip" onClick={onOpenModel} title={c('Model & usage', '模型与用量', 'モデルと利用状況')}>{modelLabel}</button>
             </div>
             {busy ? (
               <button className="send-button stop" data-testid="stop" onClick={onStop} aria-label={c('Stop', '停止', '停止')}><Icon name="stop" size={16} /></button>
             ) : (
-              <button className="send-button" data-testid="send" disabled={!message.trim() || !canAsk} onClick={send} aria-label={c('Send', '发送', '送信')}><Icon name="send" size={18} /></button>
+              <button className="send-button" data-testid="send" disabled={(!message.trim() && !attached.length) || !canAsk} onClick={send} aria-label={c('Send', '发送', '送信')}><Icon name="send" size={18} /></button>
             )}
           </div>
         </div>

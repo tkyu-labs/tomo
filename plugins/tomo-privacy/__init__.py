@@ -52,6 +52,13 @@ BLOCKED_PREFIXES = ("browser_vault_",)
 SNAPSHOT_TOOLS = {"browser_navigate", "browser_snapshot"}
 READ_TOOLS = {"browser_console", "browser_get_images"}
 OPAQUE_TOOLS = {"browser_vision", "browser_cdp"}
+# Local file tools: a path may hold the student's name (C:\Users\LinMei\…, the folder of a file they added), so the
+# placeholders in their paths are filled in (the file stays on this computer, and what is read is masked again). Only
+# path arguments: never terminal commands, which could carry a value off the computer. Writes stay inside Tomo's
+# workshop (TOMO_WORKSHOP), so a file the student added is never changed.
+FILE_TOOLS = {"read_file", "search_files", "write_file", "patch"}
+WRITE_TOOLS = {"write_file", "patch"}
+PATCH_FILE_RE = re.compile(r"^(\*\*\* (?:Add|Update|Delete) File: |\*\*\* Move to: )(.+)$", re.M)
 # Placeholders in a URL the agent opens (e.g. a mail draft's body in a compose link), plain or percent-encoded.
 URL_PLACEHOLDER_RE = re.compile(r"(?:\{\{|%7[Bb]%7[Bb])([A-Z][A-Z0-9_]*)(?:\}\}|%7[Dd]%7[Dd])")
 # Snapshot lines kept on personal sites, by role: headings and table headers (labels, not values) and the controls
@@ -294,9 +301,47 @@ def _password_filled(ctx: Any, task_id: str | None) -> bool:
         return False
 
 
-def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
+def _inside(path: str, root: str) -> bool:
+    """`path` (relative ones resolve against the workshop, the agent's working folder) lies inside `root`."""
+    full = os.path.normcase(os.path.realpath(os.path.join(root, os.path.expanduser(path))))
+    base = os.path.normcase(os.path.realpath(root))
+    return full == base or full.startswith(base.rstrip(os.sep) + os.sep)
+
+
+def build(policy: Policy, ctx: Any = None, approve_fn=None, workshop: str | None = None) -> dict[str, Any]:
     """Callbacks bound to one policy (separate from register() so tests can drive them directly)."""
     masker = policy.masker
+    workshop = workshop if workshop is not None else os.environ.get("TOMO_WORKSHOP")
+
+    def file_tool(tool_name: str, args: Any, next_call):
+        if not isinstance(args, dict):
+            return masker.mask_any(next_call(args))
+        filled = dict(args)
+        targets: list[str] = []
+        if isinstance(args.get("path"), str):
+            filled["path"] = masker.substitute(args["path"])
+            targets.append(filled["path"])
+        if tool_name == "patch" and isinstance(args.get("patch"), str):
+            def fill_line(m: re.Match) -> str:
+                path = masker.substitute(m.group(2).strip())
+                targets.append(path)
+                return m.group(1) + path
+            filled["patch"] = PATCH_FILE_RE.sub(fill_line, args["patch"])
+        if tool_name in WRITE_TOOLS and workshop:
+            outside = [t for t in targets if not _inside(t, workshop)]
+            if outside:
+                return json.dumps({"error": f"{MARK} Files outside Tomo's workshop are not changed (a file the student "
+                                            "added stays as it is). Write the result as a new file in the workshop, "
+                                            "your working folder, and tell the student its name."})
+        # the pack's own fill policy still applies to the other arguments (a fill tool on its allowed targets)
+        names = wants_fill(tool_name, filled)
+        if names:
+            ok, where = target_allowed(tool_name, None)
+            if not ok:
+                what = ", ".join(policy.labels.get(n, n) for n in sorted(names))
+                return json.dumps({"error": f"{MARK} {what} may only be filled in on the school's own pages; {where} is not one of them."})
+            filled = masker.substitute(filled)
+        return masker.mask_any(next_call(filled))
 
     def wants_fill(tool_name: str, args: Any) -> set[str]:
         if tool_name not in policy.fill_tools:
@@ -406,6 +451,8 @@ def build(policy: Policy, ctx: Any = None, approve_fn=None) -> dict[str, Any]:
                 return personal_snapshot(tool_name, args or {}, next_call, task_id)
             if tool_name in READ_TOOLS:
                 return personal_read(tool_name, args or {}, next_call, task_id)
+        if tool_name in FILE_TOOLS:
+            return file_tool(tool_name, args or {}, next_call)
         names = wants_fill(tool_name, args or {})
         if not names:
             return masker.mask_any(next_call(args))

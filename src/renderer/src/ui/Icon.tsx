@@ -3,7 +3,7 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import {
   faArrowsRotate, faArrowUp, faArrowUpRightFromSquare, faBell, faBookmark, faCalendar, faCheck, faChevronLeft,
   faChevronRight, faCircleInfo, faCircleStop, faClock, faComment, faCopy, faCube, faEllipsis, faEye, faEyeSlash, faFileLines, faGear,
-  faGraduationCap, faKey, faLanguage, faLock, faMagnifyingGlass, faMicrochip, faPen, faPlus, faSearch, faShieldHalved,
+  faGraduationCap, faImage, faKey, faLanguage, faLock, faMagnifyingGlass, faMicrochip, faPaperclip, faPen, faPlus, faSearch, faShieldHalved,
   faTableColumns, faThumbtack, faTrashCan, faWandMagicSparkles, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 
@@ -15,7 +15,7 @@ const icons = {
   chevron: faChevronRight, info: faCircleInfo, calendar: faCalendar, graduation: faGraduationCap, stop: faCircleStop,
   close: faXmark, lock: faLock, box: faCube, key: faKey, cpu: faMicrochip, refresh: faArrowsRotate, trash: faTrashCan,
   eye: faEye, 'eye-slash': faEyeSlash, copy: faCopy, find: faSearch,
-  pin: faThumbtack, pen: faPen, more: faEllipsis,
+  pin: faThumbtack, pen: faPen, more: faEllipsis, paperclip: faPaperclip, image: faImage,
 } satisfies Record<string, IconDefinition>
 
 export type IconName = keyof typeof icons

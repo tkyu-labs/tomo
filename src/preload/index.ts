@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IPC, type TomoApi } from '@shared/ipc'
 
 const invoke = (channel: string) => (...args: unknown[]) => ipcRenderer.invoke(channel, ...args)
@@ -62,6 +62,10 @@ const api: TomoApi = {
   setBrowserIdle: invoke(IPC.setBrowserIdle) as TomoApi['setBrowserIdle'],
   setApprovalMode: invoke(IPC.setApprovalMode) as TomoApi['setApprovalMode'],
   pauseApprovals: invoke(IPC.pauseApprovals) as TomoApi['pauseApprovals'],
+  setFiles: invoke(IPC.setFiles) as TomoApi['setFiles'],
+  savePasted: invoke(IPC.savePasted) as TomoApi['savePasted'],
+  // Electron 45: File.path is gone; only the preload can ask for a dropped / chosen file's path
+  pathForFile: (file: File) => { try { return webUtils.getPathForFile(file) } catch { return '' } },
   identities: invoke(IPC.identities) as TomoApi['identities'],
   setIdentity: invoke(IPC.setIdentity) as TomoApi['setIdentity'],
   addPersonal: invoke(IPC.addPersonal) as TomoApi['addPersonal'],

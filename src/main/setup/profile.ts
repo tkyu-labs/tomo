@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AnswerMode } from '@shared/ipc'
+import type { AnswerMode, ApprovalMode } from '@shared/ipc'
 import { identifiersFrom, renderUserMd, userMemoryEntries } from '@shared/pack/hatch'
 import type { Answers, Lang } from '@shared/pack/types'
 import { activeHatch } from '@shared/pack/core-hatch'
@@ -24,6 +24,7 @@ export interface ProfileInput {
   /** App language: USER.md's default reply language when the Hatch did not set one. */
   locale?: Lang
   browserIdleSeconds?: number
+  approvalMode?: ApprovalMode
 }
 
 export interface ProfileResult {
@@ -40,7 +41,7 @@ export function writeProfile(input: ProfileInput): ProfileResult {
   writeHermesHome(
     input.hermesHome,
     {
-      config: renderHermesConfig({ provider: input.provider, fallback: input.fallback, packSkillsDir: input.pack?.skillsDir, plugins: TOMO_PLUGINS, browserIdleSeconds: input.browserIdleSeconds }),
+      config: renderHermesConfig({ provider: input.provider, fallback: input.fallback, packSkillsDir: input.pack?.skillsDir, plugins: TOMO_PLUGINS, browserIdleSeconds: input.browserIdleSeconds, approvalMode: input.approvalMode }),
       soul: buildSoul({ pack: input.pack, placeholderNames: placeholderNames(identifiers) }),
       userMd: renderUserMd(userMdEntries),
     },
@@ -51,10 +52,19 @@ export function writeProfile(input: ProfileInput): ProfileResult {
   return { identifiers, userMdEntries }
 }
 
-/** Settings → Model & usage: config.yaml for another provider in use or fallback (applies on the next engine start). */
-export function writeConfig(hermesHome: string, provider: ProviderSelection, fallback: ProviderSelection | undefined, pack?: LoadedPack, browserIdleSeconds?: number): void {
+export interface ConfigSettings {
+  provider: ProviderSelection
+  fallback?: ProviderSelection
+  pack?: LoadedPack
+  browserIdleSeconds?: number
+  approvalMode?: ApprovalMode
+}
+
+/** config.yaml from Tomo's settings (provider in use, fallback, pack, browser idle, approvals); Hermes reads it when the
+ * engine starts. Written at setup and whenever one of these settings changes, not at every start. */
+export function writeConfig(hermesHome: string, c: ConfigSettings): void {
   mkdirSync(hermesHome, { recursive: true })
-  writeFileSync(join(hermesHome, 'config.yaml'), renderHermesConfig({ provider, fallback, packSkillsDir: pack?.skillsDir, plugins: TOMO_PLUGINS, browserIdleSeconds }), { mode: 0o600 })
+  writeFileSync(join(hermesHome, 'config.yaml'), renderHermesConfig({ provider: c.provider, fallback: c.fallback, packSkillsDir: c.pack?.skillsDir, plugins: TOMO_PLUGINS, browserIdleSeconds: c.browserIdleSeconds, approvalMode: c.approvalMode }), { mode: 0o600 })
 }
 
 /** Engine start: Tomo's plugins and SOUL.md as this app version ships them (see refreshTomoFiles). */

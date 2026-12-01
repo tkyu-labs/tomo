@@ -1,4 +1,5 @@
 import { stringify } from 'yaml'
+import type { ApprovalMode } from '@shared/ipc'
 import { providerConfig, REASONING_EFFORT, type ProviderSelection } from './providers'
 
 export interface ConfigInput {
@@ -10,6 +11,8 @@ export interface ConfigInput {
   plugins?: string[]
   /** Close Tomo's browser after this many idle seconds (Settings → Browser; Hermes' floor is 30). Default 120. */
   browserIdleSeconds?: number
+  /** Settings → Approvals (default manual). */
+  approvalMode?: ApprovalMode
 }
 
 // Only what a student assistant needs; no code execution (Hermes issue #139062), no subagents, cron, kanban,
@@ -57,7 +60,9 @@ export function buildHermesConfig(input: ConfigInput): Record<string, unknown> {
     },
     // No password managers: the agent never fills logins.
     vault: { onepassword: { enabled: false }, bitwarden: { enabled: false } },
-    approvals: { mode: 'manual' },
+    // manual or smart only: 'off' (and yolo) would also approve tomo-privacy's own questions (tools/approval.py
+    // _run_approval_gate); a pause is done by Tomo's controller instead
+    approvals: { mode: input.approvalMode === 'smart' ? 'smart' : 'manual' },
     security: { redact_secrets: true },
     auth: { adopt_external_logins: false }, // never borrow ~/.codex or ~/.claude logins
     updates: { check: false }, // also stops `gh auth token` at start

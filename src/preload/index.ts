@@ -60,6 +60,8 @@ const api: TomoApi = {
   userMemory: invoke(IPC.userMemory) as TomoApi['userMemory'],
   setupMemory: invoke(IPC.setupMemory) as TomoApi['setupMemory'],
   setBrowserIdle: invoke(IPC.setBrowserIdle) as TomoApi['setBrowserIdle'],
+  setApprovalMode: invoke(IPC.setApprovalMode) as TomoApi['setApprovalMode'],
+  pauseApprovals: invoke(IPC.pauseApprovals) as TomoApi['pauseApprovals'],
   identities: invoke(IPC.identities) as TomoApi['identities'],
   setIdentity: invoke(IPC.setIdentity) as TomoApi['setIdentity'],
   addPersonal: invoke(IPC.addPersonal) as TomoApi['addPersonal'],

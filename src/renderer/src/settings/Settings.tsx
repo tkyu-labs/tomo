@@ -4,6 +4,7 @@ import type { AppState, Prefs, UpdateStatus } from '@shared/ipc'
 import { useCopy, useLocale, type Locale } from '../i18n'
 import { ModelSettings } from './ModelSettings'
 import { PackSettings } from './PackSettings'
+import { ApprovalSettings } from './ApprovalSettings'
 import { ChangePasswordSheet } from '../setup/Portable'
 
 const SCALES = [0.8, 0.9, 1, 1.1, 1.25]
@@ -105,6 +106,8 @@ export function Settings({ state, refresh, onPrefs, packReview, onPackReview }: 
         <ModelSettings state={state} busy={busy} run={run} />
 
         <PackSettings state={state} busy={busy} run={run} reviewOpen={packReview} onReview={onPackReview} />
+
+        <ApprovalSettings state={state} busy={busy} run={run} />
 
         <section className="settings-section">
           <h2>{c('Privacy & data', '隐私与数据', 'プライバシーとデータ')}</h2>

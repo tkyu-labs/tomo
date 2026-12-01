@@ -40,6 +40,12 @@ export function RequestDialog({ request, values, pack, onDone }: { request: Engi
             <div><span>{c('Details', '详情', '詳細')}</span><strong>{text}</strong></div>
           </div>
         )}
+        {request.burst && !privacy && (
+          <p className="approval-meta" data-testid="burst-note">
+            <Icon name="info" size={13} />
+            {c('Tomo has asked you many times in the last 5 minutes.', '5 分钟内 Tomo 已经问了你很多次。', 'この 5 分間に何度も確認しています。')}
+          </p>
+        )}
         <div className="action-note">
           <Icon name="shield" size={16} />
           {privacy
@@ -47,6 +53,11 @@ export function RequestDialog({ request, values, pack, onDone }: { request: Engi
             : c('Tomo will only perform the action shown above.', 'Tomo 只会执行上面显示的操作。', 'Tomo は上に表示された操作だけを行います。')}
         </div>
         <div className="modal-actions approval-actions">
+          {request.burst && !privacy && (
+            <button className="secondary pause-30" data-testid="approve-pause-30" onClick={() => void window.tomo.pauseApprovals(30).then(() => answer({ choice: 'once' }))}>
+              {c("Allow and don't ask for 30 min", '允许，30 分钟内不再询问', '許可して 30 分間確認しない')}
+            </button>
+          )}
           <button className="secondary" data-testid="approval-deny" onClick={() => void answer({ choice: 'deny' })}>{c('Not now', '暂不', '今はしない')}</button>
           <button className="primary" data-testid="approval-allow" onClick={() => void answer({ choice: 'once' })}>
             <Icon name="check" size={15} />

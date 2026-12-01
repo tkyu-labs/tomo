@@ -46,6 +46,12 @@ export type ProviderId = 'gakuen' | 'openai' | 'openai-api' | 'openrouter' | 'de
 /** `default`: Tomo sets no level; the model / provider decides (GakuenAI's default). */
 export type Reasoning = 'default' | 'off' | 'low' | 'medium' | 'high'
 export type AnswerMode = 'direct' | 'chain'
+/** Hermes approvals.mode Tomo offers (never 'off': it would also approve tomo-privacy's own questions). */
+export type ApprovalMode = 'manual' | 'smart'
+/** Approvals paused until this time (epoch ms), until turned on again ('forever'), or not paused (null). */
+export type ApprovalPause = number | 'forever' | null
+/** Pause choices in minutes (10 min, 30 min, 1 h, 1 day) or until turned on again. */
+export const APPROVAL_PAUSE_CHOICES: (number | 'forever')[] = [10, 30, 60, 1440, 'forever']
 
 export interface ProviderChoice {
   id: ProviderId
@@ -162,6 +168,8 @@ export interface AppState {
   personalConsent: 'granted' | 'refused' | 'ask' | null
   /** Tomo's browser window closes after this many idle minutes. */
   browserIdleMinutes: number
+  /** Settings → Approvals: how flagged steps are decided, and a pause (Tomo answers Hermes' approvals itself). */
+  approvals: { mode: ApprovalMode; pausedUntil: ApprovalPause }
   /** Windows portable build: the secret store is protected by the student's password, entered at every start. */
   portable: { enabled: boolean; hasPassword: boolean; unlocked: boolean }
 }
@@ -227,6 +235,8 @@ export interface EngineRequest {
   method: 'approval' | 'clarify' | 'secret'
   sessionId?: string
   params: Record<string, unknown>
+  /** Many approval requests in a short time (5 within 5 minutes in this chat): the dialog also offers a 30-minute pause. */
+  burst?: boolean
 }
 
 export interface ModelList {
@@ -304,6 +314,10 @@ export interface TomoApi {
   setupMemory(): Promise<string[]>
   /** How long Tomo's browser window stays open when idle (minutes: 1, 2, 5, 10, 30). */
   setBrowserIdle(minutes: number): Promise<void>
+  /** Settings → Approvals: ask every time, or let Hermes' smart check decide clearly safe steps. */
+  setApprovalMode(mode: ApprovalMode): Promise<void>
+  /** Pause approvals for one of APPROVAL_PAUSE_CHOICES, or turn them on again (null). */
+  pauseApprovals(minutes: number | 'forever' | null): Promise<void>
   /** Replace a memory file's entries (edited on screen with real values; stored as placeholders). Returns what was stored. */
   saveMemory(target: MemoryTarget, entries: string[]): Promise<string[]>
   restartEngine(): Promise<void>
@@ -378,6 +392,8 @@ export const IPC = {
   userMemory: 'tomo:user-memory',
   setupMemory: 'tomo:setup-memory',
   setBrowserIdle: 'tomo:set-browser-idle',
+  setApprovalMode: 'tomo:set-approval-mode',
+  pauseApprovals: 'tomo:pause-approvals',
   identities: 'tomo:identities',
   setIdentity: 'tomo:set-identity',
   addPersonal: 'tomo:add-personal',

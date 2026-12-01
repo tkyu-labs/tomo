@@ -3,8 +3,9 @@ import { dirname, join } from 'node:path'
 import type {
   AppState, AnswerMode, ChatEvent, KeptRecordView, Connection, EngineProgress, EngineRequest, FallbackChoice, FinishTask, HistoryMessage, IdentityField, MemoryTarget, PackList, Prefs,
   MigrationState, MigrationTask, PackUpdateMode, PackUpdateState, ProviderChoice, ProviderId,
-  Reasoning, SessionRow, TaskUpdate,
+  Reasoning, SessionRow, TaskUpdate, ApprovalMode, ApprovalPause,
 } from '@shared/ipc'
+import { APPROVAL_PAUSE_CHOICES } from '@shared/ipc'
 import { USER_MD_SEPARATOR, identifiersFrom, renderUserMd, userMemoryEntries } from '@shared/pack/hatch'
 import { activeHatch } from '@shared/pack/core-hatch'
 import type { Answers, Lang } from '@shared/pack/types'
@@ -24,7 +25,7 @@ import { randomBytes } from 'node:crypto'
 import type { PortableKey } from '../secrets/portable'
 import { evacuateDotenv } from '../setup/home'
 import { listModels, setModel, setReasoning } from '../setup/model'
-import { personalConsent, privatePayload, refreshProfile, writeAnswerMode, writeConfig, writeProfile } from '../setup/profile'
+import { personalConsent, privatePayload, refreshProfile, writeAnswerMode, writeConfig, writeProfile, type ConfigSettings } from '../setup/profile'
 import { PROVIDER_KEY_ENV, providerConfig } from '../setup/providers'
 import { agentBrowserDir, installAgentBrowser } from '../engine/agent-browser'
 import { HERMES_PIN } from '../engine/pin'
@@ -82,6 +83,28 @@ export interface ControllerOptions {
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; consent?: boolean }
 
+/** tomo-privacy marks every approval it asks for (consent, private-add, records-put, page images). */
+const PRIVACY_MARK = '[tomo-privacy]'
+
+/** The pause in effect, or null (an expired time counts as not paused). */
+export function activePause(p: ApprovalPause | undefined, now = Date.now()): ApprovalPause {
+  if (p === 'forever') return 'forever'
+  return typeof p === 'number' && p > now ? p : null
+}
+
+/** Counts flagged approval requests per chat: the 6th within 5 minutes (5 before it) is a burst. */
+export class ApprovalBurst {
+  private readonly seen = new Map<string, number[]>()
+  constructor(private readonly windowMs = 5 * 60_000, private readonly before = 5) {}
+  add(chat: string, now = Date.now()): boolean {
+    const recent = (this.seen.get(chat) ?? []).filter((t) => now - t < this.windowMs)
+    const burst = recent.length >= this.before
+    recent.push(now)
+    this.seen.set(chat, recent)
+    return burst
+  }
+}
+
 /**
  * Everything the window needs, independent of Electron (so it is testable): settings, secrets, the pack, the
  * Hermes process and the privacy border. `src/main/index.ts` wires it to IPC.
@@ -103,6 +126,7 @@ export class AppController {
   private client?: HermesClient
   private masker = new Masker([])
   private pendingRequests = new Map<string, Pending>()
+  private readonly approvalBurst = new ApprovalBurst()
   private requestSeq = 0
   readonly study: StudyLog
   /** GakuenAI spend estimate (usage.json + a daily OpenRouter price cache in Tomo's folder) */
@@ -176,6 +200,7 @@ export class AppController {
       packUpdate: { ...this.packUpdater.state, mode: s.packUpdateMode ?? 'auto' },
       hatchPending: !!s.hatchPending,
       browserIdleMinutes: s.browserIdleMinutes ?? 2,
+      approvals: { mode: s.approvalMode ?? 'manual', pausedUntil: activePause(s.approvalPausedUntil) },
       personalConsent: pack?.manifest.permissions.personal_origins?.length ? personalConsent(pack, s.answers, s.personalConsent) : null,
       migration: this.migration,
       portable: this.opts.portableKey ? { enabled: true, hasPassword: this.opts.portableKey.hasPassword(), unlocked: this.opts.portableKey.unlocked() } : { enabled: false, hasPassword: false, unlocked: true },
@@ -188,8 +213,29 @@ export class AppController {
     this.settings.update((s) => { s.browserIdleMinutes = minutes })
     const s = this.settings.read()
     if (!s.setupDone || !s.provider) return
-    writeConfig(this.opts.paths.hermesHome, s.provider, fallbackSelection(s), this.installedPack(s), browserIdleSeconds(s))
+    writeConfig(this.opts.paths.hermesHome, this.configSettings(s))
     await this.reloadEngineWhenIdle() // read once when the engine starts
+  }
+
+  /** config.yaml input from the settings: the one place every config write goes through. */
+  private configSettings(s: Settings): ConfigSettings {
+    return { provider: s.provider!, fallback: fallbackSelection(s), pack: this.installedPack(s), browserIdleSeconds: browserIdleSeconds(s), approvalMode: s.approvalMode }
+  }
+
+  /** Settings → Approvals: stored, written into config.yaml and applied at once to a running engine (config.set). */
+  async setApprovalMode(mode: ApprovalMode): Promise<void> {
+    if (mode !== 'manual' && mode !== 'smart') throw new Error(`not an approval mode: ${String(mode)}`)
+    this.settings.update((s) => { s.approvalMode = mode })
+    const s = this.settings.read()
+    if (!s.setupDone || !s.provider) return
+    writeConfig(this.opts.paths.hermesHome, this.configSettings(s))
+    if (this.hermes?.state === 'ready') await this.hermes.rpc.request('config.set', { key: 'approvals.mode', value: mode })
+  }
+
+  /** Pause approvals (Tomo answers Hermes' approval requests itself until then), or turn them on again (null). */
+  pauseApprovals(minutes: number | 'forever' | null, now = Date.now()): void {
+    if (minutes !== null && !APPROVAL_PAUSE_CHOICES.includes(minutes)) throw new Error(`not a pause choice: ${String(minutes)}`)
+    this.settings.update((s) => { s.approvalPausedUntil = minutes === null ? null : minutes === 'forever' ? 'forever' : now + minutes * 60_000 })
   }
 
   setPrefs(prefs: Partial<Prefs>): void {
@@ -425,7 +471,7 @@ export class AppController {
   private async applyProviders(): Promise<void> {
     const s = this.settings.read()
     if (!s.setupDone || !s.provider) return
-    writeConfig(this.opts.paths.hermesHome, s.provider, fallbackSelection(s), this.installedPack(s), browserIdleSeconds(s))
+    writeConfig(this.opts.paths.hermesHome, this.configSettings(s))
     if (this.hermes && this.hermes.state !== 'stopped') await this.startEngine(true)
   }
 
@@ -523,7 +569,7 @@ export class AppController {
     const s = this.settings.read()
     const pack = this.installedPack(s)
     const full = this.profileAnswers(answers)
-    const res = writeProfile({ hermesHome: this.opts.paths.hermesHome, pluginsSourceDir: this.opts.pluginsDir, pack, provider: s.provider!, fallback: fallbackSelection(s), answers: full, answerMode: s.answerMode, locale: s.prefs.locale, browserIdleSeconds: browserIdleSeconds(s) })
+    const res = writeProfile({ hermesHome: this.opts.paths.hermesHome, pluginsSourceDir: this.opts.pluginsDir, pack, provider: s.provider!, fallback: fallbackSelection(s), answers: full, answerMode: s.answerMode, locale: s.prefs.locale, browserIdleSeconds: browserIdleSeconds(s), approvalMode: s.approvalMode })
     return `${res.userMdEntries.length} entries · ${res.identifiers.map((i) => `{{${i.name}}}`).join(', ') || 'no identifiers'}`
   }
 
@@ -706,13 +752,18 @@ export class AppController {
     const p = this.masker.maskAny((params ?? {}) as Record<string, unknown>)
     // tomo-privacy keeping a record (tomo_records_put): answered here, no dialog
     if (method === 'approval' && /"kind":\s*"records-put"/.test(String(p.description ?? ''))) return Promise.resolve(this.keepRecord(String(p.description)))
+    // a step Hermes flags (a dangerous command, execute_code): while approvals are paused Tomo answers "once" itself;
+    // tomo-privacy's questions (marked) and clarify always reach the student
+    const flagged = method === 'approval' && !String(p.description ?? '').includes(PRIVACY_MARK)
+    if (flagged && activePause(this.settings.read().approvalPausedUntil) !== null) return Promise.resolve({ choice: 'once' })
+    const burst = flagged ? this.approvalBurst.add(typeof p.session_id === 'string' ? p.session_id : '') : false
     if (method === 'approval' || method === 'clarify') {
       const id = `req-${++this.requestSeq}`
       // tomo-privacy's one-time question about reading personal data: the answer is remembered (respond)
       const consent = method === 'approval' && /"kind":\s*"consent"/.test(String(p.description ?? ''))
       return new Promise((resolve, reject) => {
         this.pendingRequests.set(id, { resolve, reject, consent })
-        this.opts.emit.request({ id, method, sessionId: typeof p.session_id === 'string' ? this.storedId(p.session_id) : undefined, params: p })
+        this.opts.emit.request({ id, method, sessionId: typeof p.session_id === 'string' ? this.storedId(p.session_id) : undefined, params: p, ...(burst ? { burst } : {}) })
       })
     }
     // `secret` would make Hermes write the value into HERMES_HOME/.env; keys are only set in Tomo's key sheet.
@@ -1027,7 +1078,7 @@ export class AppController {
     })
     if (level === 'default') {
       const s = this.settings.read()
-      writeConfig(this.opts.paths.hermesHome, s.provider!, fallbackSelection(s), this.installedPack(s), browserIdleSeconds(s))
+      writeConfig(this.opts.paths.hermesHome, this.configSettings(s))
     }
   }
 

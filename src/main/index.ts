@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, shell } from 'electron'
 import { join, resolve } from 'node:path'
-import { IPC, type AppInfo, type FallbackChoice, type MemoryTarget, type PackUpdateMode, type ProviderChoice, type ProviderId } from '@shared/ipc'
+import { IPC, type AppInfo, type ApprovalMode, type FallbackChoice, type MemoryTarget, type PackUpdateMode, type ProviderChoice, type ProviderId } from '@shared/ipc'
 import { localeFromTag } from '@shared/locale'
 import { AppController } from './app/controller'
 import { Updater } from './app/updater'
@@ -242,6 +242,8 @@ handle(IPC.setReasoning, (l: Parameters<AppController['setReasoning']>[0]) => co
 handle(IPC.userMemory, (target?: MemoryTarget) => controller.userMemory(target))
 handle(IPC.setupMemory, () => controller.setupMemory())
 handle(IPC.setBrowserIdle, (minutes: number) => controller.setBrowserIdle(minutes))
+handle(IPC.setApprovalMode, (mode: ApprovalMode) => controller.setApprovalMode(mode))
+handle(IPC.pauseApprovals, (minutes: number | 'forever' | null) => controller.pauseApprovals(minutes))
 handle(IPC.gakuenUsage, () => controller.gakuenUsage())
 handle(IPC.identities, () => controller.identities())
 handle(IPC.setIdentity, (id: string, value: string | Record<string, string>) => controller.setIdentity(id, value))

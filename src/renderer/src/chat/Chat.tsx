@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AppState, ChatEvent, HistoryMessage, KeptRecordView, PackSummary, ProviderId } from '@shared/ipc'
 import { EngineStatus, useEngineStatus } from './EngineStatus'
 import { personalSiteName, pick } from '@shared/pack/types'
@@ -108,7 +108,7 @@ export function applyEvent(s: ChatSession, e: ChatEvent, unmasker: StreamUnmaske
   return { ...s, messages: msgs }
 }
 
-export function Chat({ session, topicId, draft, pack, values, onSend, onStop, modelLabel, onOpenModel, engine }: {
+export function Chat({ session, topicId, draft, pack, values, onSend, onStop, modelLabel, onOpenModel, engine, notice }: {
   /** a question from a pack page, put into the message box of this new chat */
   draft?: string
   /** the engine's state: until it is ready the chat says what is happening instead of a dead input */
@@ -121,6 +121,8 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
   onStop: () => void
   modelLabel: string
   onOpenModel: () => void
+  /** shown above the message box (approvals paused) */
+  notice?: ReactNode
 }) {
   const c = useCopy()
   const { locale } = useLocale()
@@ -245,6 +247,7 @@ export function Chat({ session, topicId, draft, pack, values, onSend, onStop, mo
         )}
       </div>
       <div className="composer-wrap">
+        {notice}
         <div className={`composer ${busy ? 'lg-busy' : ''}`}>
           <textarea
             data-testid="composer"

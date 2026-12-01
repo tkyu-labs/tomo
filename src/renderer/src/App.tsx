@@ -4,6 +4,7 @@ import { pick } from '@shared/pack/types'
 import { StreamUnmasker } from '@shared/privacy/masker'
 import { applyEvent, Chat, historyToMessages, type ChatSession } from './chat/Chat'
 import { RequestDialog } from './chat/RequestDialog'
+import { PauseNote } from './approvals'
 import { htmlLang, LocaleContext, type Locale } from './i18n'
 import { Memory } from './settings/Memory'
 import { Settings } from './settings/Settings'
@@ -221,12 +222,13 @@ export function App() {
                 onStop={() => view.sessionId && void window.tomo.interrupt(view.sessionId)}
                 modelLabel={state.provider?.model ?? ''}
                 onOpenModel={() => setView({ kind: 'settings' })}
+                notice={<PauseNote state={state} refresh={refresh} />}
               />
             )}
             </div>
           </div>
         )}
-        {requests[0] && <RequestDialog request={requests[0]} values={values} pack={state.pack} onDone={() => setRequests((q) => q.slice(1))} />}
+        {requests[0] && <RequestDialog request={requests[0]} values={values} pack={state.pack} onDone={() => { setRequests((q) => q.slice(1)); void refresh() }} />}
       </ScaleRoot>
     </LocaleContext.Provider>
   )

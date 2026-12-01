@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Answers } from '@shared/pack/types'
-import type { AnswerMode, Connection, FallbackChoice, PackUpdateMode, Prefs, ProviderChoice } from '@shared/ipc'
+import type { AnswerMode, ApprovalMode, ApprovalPause, Connection, FallbackChoice, PackUpdateMode, Prefs, ProviderChoice } from '@shared/ipc'
 import type { Lang } from '@shared/pack/types'
 
 /** Non-secret settings (settings.json in Tomo's folder). Identifier answers are never stored here. */
@@ -35,6 +35,10 @@ export interface Settings {
   browserIdleMinutes?: number
   /** Chats the student pinned to the top of Recent chats (stored ids, newest pin first; Hermes has no pin). */
   pinnedChats?: string[]
+  /** Settings → Approvals (default manual). Written into config.yaml as approvals.mode; never 'off'. */
+  approvalMode?: ApprovalMode
+  /** Approvals paused: the controller answers Hermes' approval requests with "once" until then (never tomo-privacy's). */
+  approvalPausedUntil?: ApprovalPause
 }
 
 export const DEFAULT_SETTINGS: Settings = {

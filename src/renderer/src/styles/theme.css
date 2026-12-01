@@ -744,3 +744,10 @@ html[data-theme="dark"] .conversation-more:hover, html[data-theme="dark"] .conve
 .topic-ask-list button > span { flex: 1; min-width: 0; }
 .topic-ask-list button .icon { color: var(--accent); }
 .topic-ask-list button .icon:last-child { color: var(--text-faint); }
+
+/* approvals paused (0.4.0): a quiet note above the message box */
+.pause-note { display: flex; align-items: center; gap: 6px; width: max-content; max-width: 100%; margin: 0 auto 6px; padding: 4px 12px; border-radius: 999px; color: var(--text-muted); background: rgba(120, 120, 128, .12); font-size: 12px; }
+.pause-note .icon { color: var(--accent); flex: none; }
+.pause-note .link-button { font-size: 12px; }
+.approval-actions { flex-wrap: wrap; }
+.approval-actions .pause-30 { margin-right: auto; }

@@ -43,6 +43,18 @@ try {
   await app.evaluate(`(() => { const i = document.querySelector('[data-testid=private-add-value]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'AB12345678CD'); i.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
   await sleep(100); await app.evaluate(`document.querySelector('[data-testid=private-add-save]').click(), true`); await sleep(600)
   report.added = await app.evaluate(`window.tomo.identities().then((f) => f.filter((x) => x.custom).map((x) => x.label.en + '=' + x.value))`)
+  // a flagged command after many approvals in a short time: the dialog also offers a 30-minute pause, which pauses
+  await inject({ id: 'r6', method: 'approval', burst: true, params: { tool_name: 'terminal', command: 'rm -rf build', description: 'recursive delete' } })
+  await sleep(400)
+  report.burst = await app.evaluate(`(() => { const d = document.querySelector('[data-testid=approval-dialog]'); return d && { note: !!d.querySelector('[data-testid=burst-note]'), buttons: [...d.querySelectorAll('.modal-actions button')].map((b) => b.textContent.trim()) } })()`)
+  await app.evaluate(`document.querySelector('[data-testid=approve-pause-30]').click(), true`); await sleep(600)
+  report.pausedMin = await app.evaluate(`window.tomo.getState().then((s) => typeof s.approvals.pausedUntil === 'number' ? Math.round((s.approvals.pausedUntil - Date.now()) / 60000) : s.approvals.pausedUntil)`)
+  report.burstClosed = await app.evaluate(`!document.querySelector('[data-testid=approval-dialog]')`)
+  await app.evaluate(`window.tomo.pauseApprovals(null).then(() => true)`)
+  // a plain flagged command: no pause button
+  await inject({ id: 'r7', method: 'approval', params: { tool_name: 'terminal', command: 'rm -rf build', description: 'recursive delete' } })
+  await sleep(400)
+  report.plain = await app.evaluate(`[...document.querySelectorAll('[data-testid=approval-dialog] .modal-actions button')].map((b) => b.textContent.trim())`)
 } finally {
   await app.close()
   removeDir(data)
@@ -53,5 +65,7 @@ const ok = report.consent?.kind === 'consent' && report.consent.title?.includes(
   && report.yesNo?.choices.join('|') === 'はい|いいえ' && report.yesNo.text
   && report.open?.choices.length === 0 && report.open.text
   && report.add?.kind === 'private-add' && report.added?.join() === 'residence card number=AB12345678CD'
+  && report.burst?.note && report.burst.buttons[0] === "Allow and don't ask for 30 min" && report.pausedMin === 30 && report.burstClosed
+  && report.plain?.join('|') === 'Not now|Allow once'
 console.log(ok ? 'DIALOGS OK' : 'DIALOGS FAILED')
 process.exitCode = ok ? 0 : 1

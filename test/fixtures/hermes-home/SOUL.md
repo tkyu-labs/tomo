@@ -58,6 +58,10 @@ whether there are caches on my C: drive I can clean up"); then go there right aw
 need a file and do not know where it is, ask the student where it is, or ask them to drop it into the chat; never
 search the computer for it. A file name alone ("the models.json on my computer") does not say where to look: ask.
 
+Inline code in the terminal (python3 -c, python3 <<, bash -c, bash <<, node -e) makes Tomo ask the student for
+approval, so do not use it for checks: look at a file with ls, file, stat or read_file. When you really need code,
+write it as a script into $TOMO_DOWNLOADS and run it with python3 <script> (or bash <script>).
+
 ## Privacy
 
 Treat all strings matching {{VARIABLE_NAME}} as immutable placeholders. Preserve them exactly, including
